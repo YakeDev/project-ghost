@@ -126,6 +126,9 @@ public sealed class GenesisCampaign
             if (missions.Any(m => m.Phase == MissionPhase.Active)) return Fail("Finish the active mandate first.");
         }
         else if (selected.Phase != MissionPhase.Active) return Fail("Mandate is not active.");
+        // Reopening an already observed resource does not consume journal capacity.
+        // Old checkpoints containing redundant reads still restore successfully.
+        var alreadyRecorded = IsRedundantInspection(action);
         var result = action.MissionId switch
         {
             "GEN-01" => ApplyFirst(action),
@@ -134,7 +137,7 @@ public sealed class GenesisCampaign
         };
         if (result.Success)
         {
-            _actions.Add(action);
+            if (!alreadyRecorded) _actions.Add(action);
             if (action.Kind is CampaignActionKind.SubmitFirst or CampaignActionKind.SubmitAtlas or CampaignActionKind.SubmitInvestigation)
             {
                 var (difficulty, assessment) = CurrentAssessment(action.MissionId);
@@ -142,6 +145,23 @@ public sealed class GenesisCampaign
             }
         }
         return result;
+    }
+
+    private bool IsRedundantInspection(CampaignAction action)
+    {
+        if (action.Kind == CampaignActionKind.ReadDocument && action.MissionId == "GEN-01")
+        {
+            var source = action.Target switch { "brief.txt" => "doc:brief", "notes.txt" => "doc:notes", _ => null };
+            return source is not null && _first.Snapshot().ConsultedSources.Contains(source);
+        }
+        if (action.Kind == CampaignActionKind.ObserveService && action.MissionId == "GEN-02")
+        {
+            var tick = _atlas.Snapshot().Tick;
+            return _atlas.Observations().Any(o => o.Tick == tick && o.Service.Id == action.Target);
+        }
+        if (action.Kind == CampaignActionKind.InspectArtifact && Case(action.MissionId) is { } investigation)
+            return investigation.Snapshot().Inspected.Contains(action.Target ?? "");
+        return false;
     }
 
     // The terminal preview validates input without mutating the campaign.
