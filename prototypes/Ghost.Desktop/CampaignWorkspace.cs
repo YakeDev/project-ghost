@@ -144,6 +144,12 @@ public partial class CampaignWorkspace : Control
             { ClearDrafts(_mission); _transcript.Clear(); _history.Clear(); _historyIndex = 0; }
             ShowPage("Workspace");
         }, m.Phase != MissionPhase.Completed);
+        if (ActiveAtlas)
+            Action(card, "Restart Atlas attempt", () => Confirm("Restart the active Atlas attempt and clear its observations?", () =>
+            {
+                if (Apply(Cmd(CampaignActionKind.Restart)).Success) ClearDrafts(_mission);
+                ShowPage("Workspace");
+            }));
         Action(card, "Request hint", () => _status.Text = _campaign.Hint(_mission) ?? "No hint available.", !Active);
         foreach (var tool in new[] { "Inbox", "Terminal", "Files", "Network Atlas", "Event Viewer", "Evidence Journal", "Report Desk", "Debrief" })
             Action(_page, tool, () => ShowPage(tool));
