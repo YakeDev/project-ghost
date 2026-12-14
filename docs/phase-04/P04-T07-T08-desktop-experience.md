@@ -1,0 +1,14 @@
+# P04-T07/T08 — GHOST Desktop Experience v0.2
+2026-12-14 | Experimental native workspace source, not a verified build.
+
+## Shell and navigation
+WorkspaceNavigation is a pure C# presentation model, independent of Godot. It owns a closed catalog of 13 tools, a bounded open-app list, active app and most-recently-used fallback. The Mission Board cannot close. Reopening an app does not duplicate its task; closing an active app returns to the most recent surviving task. Closing a view never terminates a mission or touches campaign progress. This is a single foreground app in a window-like frame, not movable/resizable overlapping windows or OS processes. UI content is reconstructed when switching views; journal/report drafts and terminal input/history survive navigation in memory. Checkpoint load resets the navigation and drafts.
+
+## Desktop and compact layouts
+Native Godot shell: top status bar, dock, scrollable application frame, scrollable taskbar and contextual operator panel. Logical width <768 uses compact app selector, 768–1199 uses dock without sidebar, >=1200 uses dock and contextual sidebar. Mobile starts with compact preference; users can select Automatic. Thresholds depend on actual logical Control size; inherited Godot canvas stretch, OS scaling, rotation, long labels and software keyboard must be tested on hardware. No verified mobile/tablet ergonomics. Quiet Intelligence control theme, button focus outline, unread count and XP indicator. No new audio or final art assets.
+
+## Notifications
+Derived from local unread messages, active mandate, committed-action dirty flag and the latest five simulated Atlas events. No notifications from the operating system, no asynchronous polling, no external network. Opening the inbox does not mark messages read automatically. Resume uses actual active mandate. Unsaved draft state is separate from the committed-action flag. All narrative and mission persistence rules remain unchanged.
+
+## Verification
+17 additional written C# checks cover app catalog, task lifecycle, selection, rejection of unknown apps, fallback, layout boundaries and preference reset. Total written: 194 (177 previous +17). No .NET, Godot or PowerShell executable available in the current container; no compilation or execution verified. Run local test and run-campaign scripts on the experimental branch. Required manual checks: switch/close apps during an active mandate, focus and keyboard, preserved drafts/history, resize and orientation, unread counters and actual notification content, save/load, long labels and touch targets. Main.tscn remains the default and current exports still target the original spike. Gate G1, journal limits, scenario depth, native device tests, responsive validation and export integration remain open. Do not merge or release before verification.
