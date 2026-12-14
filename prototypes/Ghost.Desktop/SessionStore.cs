@@ -14,20 +14,22 @@ internal sealed class SessionStore
     public const int MaxCommands = 80;
     public const int MaxNoteLength = 4096;
     private const int MaxBytes = 65536;
-    private readonly string _file = Godot.ProjectSettings.GlobalizePath("user://ghost-spike-v1.json");
+    private readonly string _file;
+    internal SessionStore(string trustedFile) => _file = trustedFile;
     private string Backup => _file + ".bak";
     private string Temp => _file + ".tmp";
+    private string BackupTemp => Backup + ".tmp";
 
-    public (SessionSnapshot Snapshot, string Status) Load()
+    public (SessionSnapshot Snapshot, string Status, bool RequiresConfirmation) Load()
     {
         if (TryRead(_file, out var primary))
-            return (primary!, "Saved session restored.");
+            return (primary!, "Saved session restored.", false);
         if (TryRead(Backup, out var backup))
-            return (backup!, "Previous session restored; primary missing or invalid.");
+            return (backup!, "Previous session restored; primary missing or invalid.", false);
+        var invalid = File.Exists(_file) || File.Exists(Backup);
         return (new(1, Array.Empty<string>(), ""),
-            File.Exists(_file) || File.Exists(Backup)
-                ? "No valid save. New session opened; save explicitly to replace."
-                : "New local session.");
+            invalid ? "No valid save. New session opened; save explicitly to replace."
+                : "New local session.", invalid);
     }
 
     public bool Save(SessionSnapshot snapshot)
@@ -45,7 +47,10 @@ internal sealed class SessionStore
             // Preserve the previous valid save; do not replace a valid backup
             // with corrupt primary content after recovery.
             if (TryRead(_file, out _))
-                File.Copy(_file, Backup, overwrite: true);
+            {
+                File.Copy(_file, BackupTemp, overwrite: true);
+                File.Move(BackupTemp, Backup, overwrite: true);
+            }
             File.Move(Temp, _file, overwrite: true);
             return true;
         }
