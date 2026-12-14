@@ -352,5 +352,63 @@ StorageCheck("Atlas expert hint blocked", () =>
     return expertAtlas.Accept(Difficulty.Expert).IsSuccess && expertAtlas.RequestHint() is null;
 });
 
+
+var campaign = new GenesisCampaign();
+CampaignResult Act(string id, CampaignActionKind kind, string? target = null, string? note = null) =>
+    campaign.Apply(new(id, kind, Target: target, Note: note));
+StorageCheck("campaign exposes five mandates", () => campaign.Missions().Count == 5 &&
+    campaign.Missions().Count(m => m.Unlocked) == 1);
+StorageCheck("locked mission cannot start", () => !campaign.Apply(new("GEN-05", CampaignActionKind.Accept, Difficulty.Standard)).Success);
+StorageCheck("campaign accepts first mandate", () => campaign.Apply(new("GEN-01", CampaignActionKind.Accept, Difficulty.Standard)).Success);
+StorageCheck("campaign first mission evidence", () => Act("GEN-01", CampaignActionKind.ReadDocument, "brief.txt").Success &&
+    Act("GEN-01", CampaignActionKind.RecordEvidence, "doc:brief", "Synthetic observation.").Success);
+StorageCheck("campaign first mission unlocks next", () => campaign.Apply(new("GEN-01", CampaignActionKind.SubmitFirst,
+    FirstReport: Report("E01"))).Success && campaign.Missions()[1].Unlocked && campaign.Experience == 100);
+StorageCheck("campaign Atlas accepts", () => campaign.Apply(new("GEN-02", CampaignActionKind.Accept, Difficulty.Standard)).Success);
+StorageCheck("one active mandate", () => !Act("GEN-01", CampaignActionKind.Replay).Success);
+StorageCheck("Atlas observations in campaign", () => Act("GEN-02", CampaignActionKind.ObserveService, "documents").Success &&
+    Act("GEN-02", CampaignActionKind.Advance).Success && Act("GEN-02", CampaignActionKind.Advance).Success &&
+    Act("GEN-02", CampaignActionKind.ObserveService, "documents").Success);
+StorageCheck("campaign Atlas completion", () => campaign.Apply(new("GEN-02", CampaignActionKind.SubmitAtlas,
+    AtlasReport: new("OBS-001", "OBS-002", "LOG-001", ServiceState.Degraded, "Synthetic report."))).Success &&
+    campaign.Missions()[2].Unlocked && campaign.Experience == 200);
+foreach (var fixture in new[]
+{
+    (Id: "GEN-03", First: "L01", Second: "L02", Conclusion: "B", Recommendation: "A"),
+    (Id: "GEN-04", First: "P01", Second: "P02", Conclusion: "C", Recommendation: "B"),
+    (Id: "GEN-05", First: "S01", Second: "S02", Conclusion: "A", Recommendation: "C")
+})
+{
+    StorageCheck(fixture.Id + " accepts", () => campaign.Apply(new(fixture.Id, CampaignActionKind.Accept, Difficulty.Expert)).Success);
+    StorageCheck(fixture.Id + " refuses uninspected evidence", () =>
+        campaign.Apply(new(fixture.Id, CampaignActionKind.SubmitInvestigation,
+            InvestigationReport: new(fixture.First, fixture.Second, fixture.Conclusion, fixture.Recommendation, "Synthetic report."))).Success &&
+        campaign.InvestigationState(fixture.Id)?.Assessment is { Passed: false });
+    StorageCheck(fixture.Id + " scope enforced", () => !Act(fixture.Id, CampaignActionKind.InspectArtifact, "UNKNOWN").Success);
+    StorageCheck(fixture.Id + " evidence and assessment", () =>
+        Act(fixture.Id, CampaignActionKind.InspectArtifact, fixture.First).Success &&
+        Act(fixture.Id, CampaignActionKind.InspectArtifact, fixture.Second).Success &&
+        campaign.Apply(new(fixture.Id, CampaignActionKind.SubmitInvestigation,
+            InvestigationReport: new(fixture.First, fixture.Second, fixture.Conclusion, fixture.Recommendation, "Synthetic report."))).Success &&
+        campaign.InvestigationState(fixture.Id)?.Assessment is { Passed: true, Score: 100 });
+}
+StorageCheck("campaign completion 500 XP", () => campaign.Experience == 500 &&
+    campaign.Missions().All(m => m.Phase == MissionPhase.Completed));
+StorageCheck("campaign checkpoint round trip", () => CampaignCodec.TryDecode(CampaignCodec.Encode(campaign), out var loaded) &&
+    loaded is not null && loaded.Experience == 500 && loaded.Missions().SequenceEqual(campaign.Missions()));
+StorageCheck("campaign invalid checkpoint version", () =>
+    !GenesisCampaign.TryRestore(campaign.Checkpoint() with { Version = 999 }, out _));
+StorageCheck("campaign invalid action sequence", () =>
+    !GenesisCampaign.TryRestore(new(GenesisCampaign.Version, new[]
+        { new CampaignAction("GEN-05", CampaignActionKind.Accept, Difficulty.Standard) }), out _));
+StorageCheck("campaign replay no extra XP", () => Act("GEN-05", CampaignActionKind.Replay).Success &&
+    Act("GEN-05", CampaignActionKind.InspectArtifact, "S01").Success &&
+    Act("GEN-05", CampaignActionKind.InspectArtifact, "S02").Success &&
+    campaign.Apply(new("GEN-05", CampaignActionKind.SubmitInvestigation,
+        InvestigationReport: new("S01", "S02", "A", "C", "Synthetic replay."))).Success &&
+    campaign.Experience == 500);
+StorageCheck("campaign rejects extraneous fields", () => !campaign.Apply(new("GEN-05", CampaignActionKind.Replay, Target: "extra")).Success);
+StorageCheck("campaign malformed JSON refused", () => !CampaignCodec.TryDecode(new byte[] { 123 }, out _));
+
 Console.WriteLine($"{checks - failures}/{checks} checks passed.");
 return failures == 0 ? 0 : 1;
