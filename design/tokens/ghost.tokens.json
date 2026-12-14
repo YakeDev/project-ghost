@@ -1,0 +1,257 @@
+{
+  "version": "0.1.0",
+  "status": "proposed",
+  "colors": {
+    "background": "#101318",
+    "surface": "#171C24",
+    "raised": "#202733",
+    "border": "#35404D",
+    "controlBorder": "#718194",
+    "text": "#E8EDF2",
+    "muted": "#AAB6C5",
+    "accent": "#79D4DF",
+    "onAccent": "#101318",
+    "success": "#82D6A2",
+    "warning": "#F5C879",
+    "danger": "#FF9B9B"
+  },
+  "terminalThemes": {
+    "ghost": {
+      "background": "#0B111A",
+      "foreground": "#E8EDF2",
+      "prompt": "#79D4DF"
+    },
+    "classic": {
+      "background": "#080D09",
+      "foreground": "#A9E6AC",
+      "prompt": "#6BDC83"
+    },
+    "elite": {
+      "background": "#15191F",
+      "foreground": "#DCE3EA",
+      "prompt": "#9AC7EE"
+    }
+  },
+  "typography": {
+    "ui": {
+      "preferred": [
+        "Inter",
+        "system-ui"
+      ],
+      "fallback": [
+        "Segoe UI",
+        "sans-serif"
+      ],
+      "sizes": [
+        12,
+        14,
+        16,
+        20,
+        24,
+        32
+      ],
+      "lineHeight": 1.5
+    },
+    "terminal": {
+      "preferred": [
+        "JetBrains Mono",
+        "IBM Plex Mono"
+      ],
+      "fallback": [
+        "Cascadia Mono",
+        "Consolas",
+        "monospace"
+      ],
+      "size": 16,
+      "lineHeight": 1.45,
+      "ligatures": false
+    }
+  },
+  "spacing": [
+    4,
+    8,
+    12,
+    16,
+    24,
+    32,
+    48
+  ],
+  "radius": {
+    "control": 4,
+    "panel": 8,
+    "dialog": 12
+  },
+  "stroke": {
+    "default": 1,
+    "focus": 2
+  },
+  "motion": {
+    "fastMs": 120,
+    "normalMs": 180,
+    "slowMs": 220,
+    "reducedMs": 0
+  },
+  "layout": {
+    "desktopReference": [
+      1440,
+      900
+    ],
+    "desktopMinimumTest": [
+      1280,
+      720
+    ],
+    "phoneReference": [
+      360,
+      800
+    ],
+    "tabletReference": [
+      800,
+      1280
+    ],
+    "touchTarget": 48,
+    "desktopTarget": 36,
+    "compactBreakpoint": 768
+  },
+  "contrastChecks": [
+    {
+      "pair": "text/background",
+      "ratio": 15.8,
+      "target": 4.5
+    },
+    {
+      "pair": "muted/background",
+      "ratio": 9.05,
+      "target": 4.5
+    },
+    {
+      "pair": "accent/background",
+      "ratio": 10.9,
+      "target": 4.5
+    },
+    {
+      "pair": "success/background",
+      "ratio": 10.71,
+      "target": 4.5
+    },
+    {
+      "pair": "warning/background",
+      "ratio": 11.89,
+      "target": 4.5
+    },
+    {
+      "pair": "danger/background",
+      "ratio": 9.23,
+      "target": 4.5
+    },
+    {
+      "pair": "controlBorder/background",
+      "ratio": 4.67,
+      "target": 3
+    },
+    {
+      "pair": "text/surface",
+      "ratio": 14.52,
+      "target": 4.5
+    },
+    {
+      "pair": "muted/surface",
+      "ratio": 8.31,
+      "target": 4.5
+    },
+    {
+      "pair": "accent/surface",
+      "ratio": 10.01,
+      "target": 4.5
+    },
+    {
+      "pair": "success/surface",
+      "ratio": 9.84,
+      "target": 4.5
+    },
+    {
+      "pair": "warning/surface",
+      "ratio": 10.93,
+      "target": 4.5
+    },
+    {
+      "pair": "danger/surface",
+      "ratio": 8.48,
+      "target": 4.5
+    },
+    {
+      "pair": "controlBorder/surface",
+      "ratio": 4.29,
+      "target": 3
+    },
+    {
+      "pair": "text/raised",
+      "ratio": 12.74,
+      "target": 4.5
+    },
+    {
+      "pair": "muted/raised",
+      "ratio": 7.29,
+      "target": 4.5
+    },
+    {
+      "pair": "accent/raised",
+      "ratio": 8.79,
+      "target": 4.5
+    },
+    {
+      "pair": "success/raised",
+      "ratio": 8.64,
+      "target": 4.5
+    },
+    {
+      "pair": "warning/raised",
+      "ratio": 9.59,
+      "target": 4.5
+    },
+    {
+      "pair": "danger/raised",
+      "ratio": 7.44,
+      "target": 4.5
+    },
+    {
+      "pair": "controlBorder/raised",
+      "ratio": 3.77,
+      "target": 3
+    },
+    {
+      "pair": "onAccent/accent",
+      "ratio": 10.9,
+      "target": 4.5
+    },
+    {
+      "pair": "ghost.foreground/background",
+      "ratio": 16.07,
+      "target": 4.5
+    },
+    {
+      "pair": "ghost.prompt/background",
+      "ratio": 11.08,
+      "target": 4.5
+    },
+    {
+      "pair": "classic.foreground/background",
+      "ratio": 13.62,
+      "target": 4.5
+    },
+    {
+      "pair": "classic.prompt/background",
+      "ratio": 11.37,
+      "target": 4.5
+    },
+    {
+      "pair": "elite.foreground/background",
+      "ratio": 13.62,
+      "target": 4.5
+    },
+    {
+      "pair": "elite.prompt/background",
+      "ratio": 9.89,
+      "target": 4.5
+    }
+  ]
+}
