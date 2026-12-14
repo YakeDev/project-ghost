@@ -1,0 +1,35 @@
+name: GHOST spike verification
+on:
+  pull_request:
+    branches: [main]
+    paths:
+      - 'src/**'
+      - 'tests/**'
+      - 'prototypes/**'
+      - 'Ghost.slnx'
+      - '.github/workflows/spike-checks.yml'
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency:
+  group: ghost-spike-${{ github.ref }}
+  cancel-in-progress: true
+jobs:
+  verify:
+    runs-on: ubuntu-latest
+    timeout-minutes: 8
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: '10.0.x'
+      - name: Record SDK
+        run: dotnet --info
+      - name: Build core and console
+        run: dotnet build Ghost.slnx --configuration Release
+      - name: Run terminal and storage checks
+        run: dotnet run --project tests/Ghost.Core.Checks --configuration Release --no-build
+      - name: Compile Godot C sharp client
+        run: dotnet build prototypes/Ghost.Desktop/Ghost.Desktop.csproj
