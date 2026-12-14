@@ -638,5 +638,41 @@ StorageCheck("alpha legacy redundant read checkpoint remains readable", () =>
         restored.FirstState().ConsultedSources.SequenceEqual(graphicalCampaign.FirstState().ConsultedSources);
 });
 
+
+var onboarding = new GenesisCampaign();
+StorageCheck("onboarding unavailable mandate reveals no steps", () =>
+    MissionOnboarding.Build(onboarding, "GEN-05").Steps.Count == 0);
+StorageCheck("onboarding first action is acceptance", () =>
+    MissionOnboarding.Build(onboarding, "GEN-01").Next is { Tool: "Workspace", Done: false });
+StorageCheck("onboarding guided starts at inbox", () =>
+    onboarding.Apply(new("GEN-01", CampaignActionKind.Accept, Difficulty.Guided)).Success &&
+    MissionOnboarding.Build(onboarding, "GEN-01").Next is { Tool: "Inbox" });
+StorageCheck("onboarding message receipt advances guidance", () =>
+    onboarding.Apply(new("GEN-01", CampaignActionKind.ReadMessage, Target: "GEN-01-brief")).Success &&
+    MissionOnboarding.Build(onboarding, "GEN-01").Next is { Tool: "Terminal" });
+StorageCheck("onboarding terminal consultation advances guidance", () =>
+    onboarding.ExecuteFirstTerminal("cat brief.txt").IsSuccess &&
+    MissionOnboarding.Build(onboarding, "GEN-01").Next is { Tool: "Evidence Journal" });
+StorageCheck("onboarding recorded observation advances guidance", () =>
+    onboarding.Apply(new("GEN-01", CampaignActionKind.RecordEvidence, Target: "doc:brief", Note: "Synthetic observation.")).Success &&
+    MissionOnboarding.Build(onboarding, "GEN-01").Next is { Tool: "Report Desk" });
+StorageCheck("onboarding projections preserve checkpoint", () =>
+{
+    var count = onboarding.Checkpoint().Actions.Length;
+    var fr = MissionOnboarding.Build(onboarding, "GEN-01");
+    var en = MissionOnboarding.Build(onboarding, "GEN-01", false);
+    return fr.Goal != en.Goal && fr.Next?.Tool == en.Next?.Tool &&
+        onboarding.Checkpoint().Actions.Length == count;
+});
+StorageCheck("onboarding restores guidance from existing checkpoint", () =>
+    CampaignCodec.TryDecode(CampaignCodec.Encode(onboarding), out var restored) && restored is not null &&
+    MissionOnboarding.Build(restored, "GEN-01").Steps.SequenceEqual(MissionOnboarding.Build(onboarding, "GEN-01").Steps));
+StorageCheck("onboarding completed report closes milestones", () =>
+    onboarding.Apply(new("GEN-01", CampaignActionKind.SubmitFirst, FirstReport: Report("E01"))).Success &&
+    MissionOnboarding.Build(onboarding, "GEN-01").Next is null);
+StorageCheck("onboarding expert has no detailed steps", () =>
+    onboarding.Apply(new("GEN-02", CampaignActionKind.Accept, Difficulty.Expert)).Success &&
+    MissionOnboarding.Build(onboarding, "GEN-02") is { Detailed: false, Next: null });
+
 Console.WriteLine($"{checks - failures}/{checks} checks passed.");
 return failures == 0 ? 0 : 1;
