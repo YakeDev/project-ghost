@@ -1,5 +1,11 @@
 using Ghost.Core.Terminal;
 
+if (args.Contains("--world", StringComparer.Ordinal))
+{
+    Ghost.ConsolePrototype.WorldConsole.Run();
+    return;
+}
+
 if (args.Contains("--genesis", StringComparer.Ordinal))
 {
     Ghost.ConsolePrototype.GenesisConsole.Run();
