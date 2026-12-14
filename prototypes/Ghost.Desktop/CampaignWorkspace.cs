@@ -298,7 +298,7 @@ public partial class CampaignWorkspace : Control
         Action(profileCard, $"Inbox / {_campaign.Inbox().Count(m => !m.Read)} unread", () => ShowPage("Inbox"));
         var dossier = Section(L("Dossier opérateur", "Operator dossier"));
         var dossierRow = new HBoxContainer(); dossier.AddChild(dossierRow);
-        Action(dossierRow, L("Acquis", "Skills"), () => ShowPage("Knowledge"));
+        Action(dossierRow, L("Carrière", "Career"), () => ShowPage("Knowledge"));
         Action(dossierRow, L("Réglages", "Settings"), () => ShowPage("Settings"));
         Action(dossierRow, L("Sauvegarde", "Recovery"), () => ShowPage("Recovery"));
         Action(dossier, L("Importer ma progression Genesis", "Import my Genesis progress"), ImportLegacy);
@@ -724,14 +724,56 @@ public partial class CampaignWorkspace : Control
 
     private void KnowledgePage()
     {
-        var intro = Section("Practice record");
-        intro.AddChild(Text("These results describe your performance in Genesis exercises, not professional certification or real-world mastery.", _fontSize, Muted));
-        foreach (var skill in _campaign.Knowledge())
+        var career = Ghost.Core.Intelligence.CareerEngine.Build(_campaign, _french);
+        var intro = Section("OPERATOR / " + career.Rank);
+        intro.AddChild(Text($"{career.Experience} XP  /  {career.Reputation} REP", 22, Accent));
+        intro.AddChild(Text(L("Progression en jeu uniquement, pas une certification professionnelle.", "In-game progress only, not a professional certification."), _fontSize, Muted));
+        foreach (var skill in career.Skills)
         {
-            var card = Section(skill.Skill + " / " + skill.MissionId);
-            card.AddChild(Text(skill.Submissions == 0 ? "Not assessed" :
-                $"Passed reports: {skill.Passed}/{skill.Submissions} | Best score: {skill.BestScore}/100", _fontSize, Ink));
-            card.AddChild(Text("Highest passed difficulty: " + (skill.HighestPassedDifficulty?.ToString() ?? "None"), _fontSize, Muted));
+            var card = Section(skill.Name);
+            card.AddChild(Text($"LVL {skill.Level}/3  /  {skill.BestScore}/100", _fontSize, Ink));
+            card.AddChild(new ProgressBar { MinValue = 0, MaxValue = 3, Value = skill.Level, ShowPercentage = false, CustomMinimumSize = new Vector2(0, 8) });
+        }
+        var tracks = Section(L("Parcours de spécialisation", "Specialization paths"));
+        foreach (var track in career.Tracks)
+            tracks.AddChild(Text($"{track.Name} / {track.Foundations}/{track.Required} " + L("bases validées", "foundations validated"), 14, Ink));
+        tracks.AddChild(Text(L("Formations spécialisées à venir.", "Specialized training is not yet available."), 13, Muted));
+        var contracts = Section(L("Contrats secondaires", "Side contracts"));
+        contracts.AddChild(Text(L("Disponibles entre les opérations principales. La réputation est indépendante des XP.", "Available between main operations. Reputation is separate from XP."), _fontSize, Muted));
+        foreach (var contract in _campaign.Contracts())
+        {
+            var card = Section(contract.Id + " / " + contract.Title);
+            if (contract.Completed)
+            {
+                card.AddChild(Text(L("VALIDÉ / +25 REP", "COMPLETED / +25 REP"), 14, Accent));
+                continue;
+            }
+            if (!contract.Available)
+            {
+                card.AddChild(Text(L("Accès restreint ou opération principale active.", "Restricted access or active main operation."), 14, Muted));
+                continue;
+            }
+            card.AddChild(Text(contract.Brief, _fontSize, Ink));
+            foreach (var source in contract.Sources)
+            {
+                if (contract.Inspected.Contains(source.Id))
+                {
+                    card.AddChild(Text(source.Title + "\n" + source.Content, _fontSize, Ink));
+                }
+                else
+                    Action(card, L("Consulter : ", "Inspect: ") + source.Title, () =>
+                    {
+                        Apply(new(contract.Prerequisite, CampaignActionKind.InspectContract, Target: contract.Id + ":" + source.Id));
+                        ShowPage("Knowledge");
+                    });
+            }
+            if (contract.Inspected.Count == contract.Sources.Count)
+                foreach (var option in contract.Options)
+                    Action(card, option.Label, () =>
+                    {
+                        Apply(new(contract.Prerequisite, CampaignActionKind.ResolveContract, Target: contract.Id + ":" + option.Id));
+                        ShowPage("Knowledge");
+                    });
         }
         Action(intro, "Echo Mentor", () => ShowPage("Echo Mentor"));
     }
