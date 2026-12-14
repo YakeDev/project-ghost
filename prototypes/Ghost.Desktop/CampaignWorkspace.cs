@@ -137,6 +137,8 @@ public partial class CampaignWorkspace : Control
             case "Settings": Settings(); break;
             case "Recovery": Recovery(); break;
             case "Notifications": Notifications(); break;
+            case "Echo Mentor": MentorPage(); break;
+            case "Knowledge": KnowledgePage(); break;
         }
     }
 
@@ -231,6 +233,15 @@ public partial class CampaignWorkspace : Control
         if (profile.FollowUpPriority is not null)
             profileCard.AddChild(Text("Follow-up preference: " + profile.FollowUpPriority, _fontSize, Muted));
         Action(profileCard, $"Inbox / {_campaign.Inbox().Count(m => !m.Read)} unread", () => ShowPage("Inbox"));
+        var recommendation = _campaign.RecommendedMission();
+        var director = Section("Mission Director");
+        director.AddChild(Text(recommendation.Reason, _fontSize, Ink));
+        if (recommendation.MissionId is { } next)
+        {
+            director.AddChild(Text($"Suggested: {next} / {recommendation.SuggestedDifficulty?.ToString() ?? "Existing difficulty"}", _fontSize, Muted));
+            Action(director, "Open recommended mandate", () => { _mission = next; ShowPage("Workspace"); });
+        }
+        Action(director, "Knowledge", () => ShowPage("Knowledge"));
         foreach (var m in _campaign.Missions())
         {
             var card = Section($"{m.Mandate.Id} / {m.Mandate.Title}");
@@ -250,7 +261,10 @@ public partial class CampaignWorkspace : Control
         card.AddChild(Text(m.Mandate.Scope, _fontSize, Muted));
         card.AddChild(Text(m.Mandate.Brief, _fontSize, Ink));
         var difficulty = Choose(card, "Difficulty", new[] { "Guided", "Standard", "Expert" });
-        difficulty.Select(1);
+        var suggestion = _campaign.RecommendedMission();
+        difficulty.Select(suggestion.MissionId == _mission && suggestion.SuggestedDifficulty is { } suggested
+            ? (int)suggested : 1);
+        card.AddChild(Text("You may choose any difficulty; recommendations never change an active attempt.", _fontSize, Muted));
         Action(card, "Accept mandate", () =>
         {
             Apply(new(_mission, CampaignActionKind.Accept, (Difficulty)difficulty.Selected));
@@ -268,6 +282,7 @@ public partial class CampaignWorkspace : Control
                 if (Apply(Cmd(CampaignActionKind.Restart)).Success) ClearDrafts(_mission);
                 ShowPage("Workspace");
             }));
+        Action(card, "Echo Mentor", () => ShowPage("Echo Mentor"));
         Action(card, "Request hint", () => _status.Text = _campaign.Hint(_mission) ?? "No hint available.", !Active);
         foreach (var tool in new[] { "Inbox", "Terminal", "Files", "Network Atlas", "Event Viewer", "Evidence Journal", "Report Desk", "Debrief" })
             Action(_page, tool, () => ShowPage(tool));
@@ -485,8 +500,34 @@ public partial class CampaignWorkspace : Control
         card.AddChild(Text($"{score.Score}/100", 32, Accent));
         card.AddChild(Text($"Objectives {score.Objectives}/50   Evidence {score.Evidence}/30   Report {score.Report}/20", _fontSize, Ink));
         card.AddChild(Text(score.Feedback, _fontSize, Ink));
+        Action(card, "Review with Echo", () => ShowPage("Echo Mentor"));
         Action(card, "Return to mission", () => ShowPage("Workspace"));
         Action(card, "Mission board", () => ShowPage("Mission Board"));
+    }
+
+    private void MentorPage()
+    {
+        var brief = _campaign.Mentor(_mission);
+        var card = Section("ECHO / " + brief.Title);
+        card.AddChild(Text(brief.Message, _fontSize, Ink));
+        if (brief.NextTool is { } tool)
+            Action(card, "Open " + tool, () => ShowPage(tool));
+        card.AddChild(Text("Local rule-based coaching. No model or external connection.", _fontSize, Muted));
+        Action(card, "Knowledge", () => ShowPage("Knowledge"));
+    }
+
+    private void KnowledgePage()
+    {
+        var intro = Section("Practice record");
+        intro.AddChild(Text("These results describe your performance in Genesis exercises, not professional certification or real-world mastery.", _fontSize, Muted));
+        foreach (var skill in _campaign.Knowledge())
+        {
+            var card = Section(skill.Skill + " / " + skill.MissionId);
+            card.AddChild(Text(skill.Submissions == 0 ? "Not assessed" :
+                $"Passed reports: {skill.Passed}/{skill.Submissions} | Best score: {skill.BestScore}/100", _fontSize, Ink));
+            card.AddChild(Text("Highest passed difficulty: " + (skill.HighestPassedDifficulty?.ToString() ?? "None"), _fontSize, Muted));
+        }
+        Action(intro, "Echo Mentor", () => ShowPage("Echo Mentor"));
     }
 
     private void Settings()
