@@ -10,7 +10,7 @@ public enum TerminalStatus
     PermissionDenied
 }
 
-public sealed record TerminalResult(TerminalStatus Status, string Output)
+public sealed record TerminalResult(TerminalStatus Status, string Output, string? SourceId = null)
 {
     public bool IsSuccess => Status == TerminalStatus.Success;
 }
@@ -54,8 +54,8 @@ public sealed class VirtualTerminal
 
     private static TerminalResult ReadVirtualFile(string name) => name switch
     {
-        "brief.txt" or "/home/operator/brief.txt" => Ok(Brief),
-        "notes.txt" or "/home/operator/notes.txt" => Ok(Note),
+        "brief.txt" or "/home/operator/brief.txt" => new(TerminalStatus.Success, Brief, "doc:brief"),
+        "notes.txt" or "/home/operator/notes.txt" => new(TerminalStatus.Success, Note, "doc:notes"),
         // An explicit fictional denial for exercising feedback.
         "/restricted.txt" or "restricted.txt" =>
             Fail(TerminalStatus.PermissionDenied, "Permission denied."),
