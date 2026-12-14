@@ -4,7 +4,7 @@ using Ghost.Core.Terminal;
 namespace Ghost.Core.Missions;
 
 public enum CampaignActionKind { Accept, Replay, ReadDocument, RecordEvidence, SubmitFirst,
-    Advance, ObserveService, SubmitAtlas, InspectArtifact, SubmitInvestigation, ReadMessage, NarrativeDecision }
+    Advance, ObserveService, SubmitAtlas, InspectArtifact, SubmitInvestigation, ReadMessage, NarrativeDecision, Restart }
 public sealed record CampaignAction(string MissionId, CampaignActionKind Kind,
     Difficulty? Difficulty = null, string? Target = null, string? Note = null,
     MissionReport? FirstReport = null, AtlasReport? AtlasReport = null,
@@ -92,6 +92,8 @@ public sealed class GenesisCampaign
         var missions = Missions();
         var selected = missions.FirstOrDefault(m => m.Mandate.Id == action.MissionId);
         if (selected is null || !selected.Unlocked) return Fail("Mandate locked or unavailable.");
+        if (action.Kind == CampaignActionKind.Restart && action.MissionId != "GEN-02")
+            return Fail("Restart is available for Atlas only.");
         if (action.Kind is CampaignActionKind.Accept or CampaignActionKind.Replay)
         {
             if (missions.Any(m => m.Phase == MissionPhase.Active)) return Fail("Finish the active mandate first.");
@@ -146,6 +148,7 @@ public sealed class GenesisCampaign
         {
             CampaignActionKind.Accept => From(_atlas.Accept(a.Difficulty!.Value)),
             CampaignActionKind.Replay => From(_atlas.Replay()),
+            CampaignActionKind.Restart => From(_atlas.Restart()),
             CampaignActionKind.Advance => _atlas.Advance() ? Ok("Logical time advanced.") : Fail("Clock limit reached."),
             CampaignActionKind.SubmitAtlas => From(_atlas.Submit(a.AtlasReport)),
             _ => Fail("Action unavailable for this mandate.")
