@@ -85,6 +85,15 @@ public sealed class NetworkAtlasSession
         return new(MissionError.None, "Replay started. Historical XP preserved.");
     }
 
+    public MissionResult Restart()
+    {
+        if (_phase != MissionPhase.Active)
+            return new(MissionError.InvalidState, "No active Atlas mandate.");
+        _world = new("GEN-02");
+        _assessment = null;
+        return new(MissionError.None, "Atlas attempt restarted. Historical XP preserved.");
+    }
+
     public string? RequestHint() => _phase != MissionPhase.Active || _difficulty == Difficulty.Expert
         ? null : "Compare authorized observations across logical time with the system event log.";
 }
