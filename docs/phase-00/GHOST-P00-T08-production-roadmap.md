@@ -9,7 +9,7 @@ Pas de calendrier ni de pourcentage de produit achevé avant le spike. Les pourc
 | Phase | Livrable | Gate de sortie |
 |---|---|---|
 | P00 Préproduction | T01–T08 et Technology Evolution | Revue intégrale, cohérence et approbation documentaire |
-| P01 Spike technique | Core minimal, UI de test, persistance, essais Windows et Android | ADR moteur, preuves de build et d'exécution, confinement des capacités disponibles |
+| P01 Spike technique | Core minimal, UI de test, persistance, essais Windows et Android | ADR moteur, preuves de build et d'exécution Windows, confinement des capacités disponibles, décision Android documentée |
 | P02 Design et fondations | Design system, wireframes, maquettes et prototype UX; solution C# et tests | Parcours GEN-01 validé en conception, dépendances et contrats revus |
 | P03 Vertical slice | GEN-01 jouable de bout en bout, terminal, inbox, fichiers, preuves, rapport, débrief | Playtest, reprise, sécurité, feedback utilisateur; go/no-go avant expansion |
 | P04 Simulation et campagne | Graphe réseau, identités, événements, quatre autres missions, progression | Cinq missions jouables et rejouables; tests déterministes et critères de réussite |
@@ -38,7 +38,7 @@ Les pull requests doivent rester petites et révisables; utiliser branches nomm�
 | Gate | Conditions minimales | Preuves |
 |---|---|---|
 | G0 — P00 | 9 documents revus; contradictions résolues; décisions ouvertes inventoriées; périmètre et risque acceptés | Rapport de revue, PR approuvée |
-| G1 — P01 | Core et UI minimale fonctionnels; build réellement exécuté; reprise; tests ISO pertinents; choix de rendu justifié | Logs, résultats tests, ADR, observations matériel |
+| G1 — P01 | Core et UI minimale fonctionnels; build et exécution Windows vérifiés; reprise; tests ISO pertinents; choix de rendu justifié; résultat Android documenté (blocage Android reportable, non assimilé à une validation) | Logs, résultats tests, ADR, observations matériel |
 | G2 — P03 | GEN-01 de bout en bout, pas de blocage critique; autonomie et lisibilité évaluées | Playtest, vidéo/captures facultatives, tests et retours |
 | G3 — P04/P05 | Cinq missions complètes, sauvegarde/reset, UX contrôlée, fidélité mesurée sur matrice approuvée | Matrice de tests, couverture, écarts, rapport qualité |
 | G4 — Release | Contrôles d'isolation obligatoires T06 réussis sur chaque plateforme livrée; packaging vérifié; aucune anomalie critique ouverte | Artefact, checksum, résultats d'installation, release notes |
