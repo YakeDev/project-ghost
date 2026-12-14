@@ -1,3 +1,4 @@
+using Ghost.Core.Missions;
 using Ghost.Desktop;
 using Ghost.Core.Terminal;
 
@@ -109,6 +110,65 @@ try
         new string('x', SessionStore.MaxNoteLength + 1))));
 }
 finally { Directory.Delete(sandbox, recursive: true); }
+
+
+var mission = new FirstContactSession();
+MissionReport Report(string? id, Finding finding = Finding.TrainingWorkspace,
+    Recommendation recommendation = Recommendation.DocumentWithinScope) =>
+    new(finding, id, "Synthetic test hypothesis.", Confidence.Medium, recommendation);
+StorageCheck("mission begins available", () => mission.Snapshot().Phase == MissionPhase.Available);
+StorageCheck("no terminal access before mandate", () => !mission.Execute("cat brief.txt").IsSuccess);
+StorageCheck("invalid difficulty rejected", () => !mission.Accept((Difficulty)999).IsSuccess);
+StorageCheck("accept mission", () => mission.Accept(Difficulty.Standard).IsSuccess &&
+    mission.Snapshot().Phase == MissionPhase.Active);
+StorageCheck("second acceptance rejected", () => !mission.Accept(Difficulty.Standard).IsSuccess);
+StorageCheck("no fabricated evidence", () => !mission.RecordEvidence("doc:brief", "test").IsSuccess);
+StorageCheck("outside source rejected", () => !mission.InspectDocument("/outside").IsSuccess);
+StorageCheck("refusal leaves revision unchanged", () =>
+{
+    var rev = mission.Snapshot().Revision;
+    return !mission.Execute("unknown").IsSuccess && mission.Snapshot().Revision == rev;
+});
+StorageCheck("initial assessment insufficient", () => mission.Submit(Report(null)).IsSuccess &&
+    mission.Snapshot().Assessment is { Passed: false } &&
+    mission.Snapshot().Phase == MissionPhase.Active && mission.Snapshot().Experience == 0);
+StorageCheck("verified document provenance", () => mission.InspectDocument("brief.txt").SourceId == "doc:brief" &&
+    mission.Snapshot().ConsultedSources.Contains("doc:brief"));
+StorageCheck("same source read idempotent", () =>
+{
+    var rev = mission.Snapshot().Revision;
+    return mission.Execute("cat brief.txt").IsSuccess && mission.Snapshot().Revision == rev;
+});
+StorageCheck("blank evidence denied", () => !mission.RecordEvidence("doc:brief", " ").IsSuccess);
+StorageCheck("oversized note denied", () => !mission.RecordEvidence("doc:brief", new string('x',1001)).IsSuccess);
+StorageCheck("record evidence", () => mission.RecordEvidence("doc:brief", "Synthetic observation.").IsSuccess &&
+    mission.Snapshot().Evidence.Count == 1);
+StorageCheck("duplicate evidence denied", () => !mission.RecordEvidence("doc:brief", "Synthetic observation.").IsSuccess);
+StorageCheck("wrong evidence identifier fails", () => mission.Submit(Report("E99")).IsSuccess &&
+    mission.Snapshot().Assessment is { Passed: false });
+StorageCheck("high score cannot bypass mandatory finding", () =>
+    mission.Submit(Report("E01", Finding.ExternalSystem)).IsSuccess &&
+    mission.Snapshot().Assessment is { Passed: false, Score: 90 });
+StorageCheck("successful report", () => mission.Submit(Report("E01")).IsSuccess &&
+    mission.Snapshot().Assessment is { Passed: true, Score: 100 } &&
+    mission.Snapshot().Experience == 100);
+StorageCheck("cannot submit twice", () => !mission.Submit(Report("E01")).IsSuccess);
+StorageCheck("replay preserves history and resets evidence", () => mission.Replay().IsSuccess &&
+    mission.Snapshot() is { Attempt: 2, Experience: 100, BestScore: 100, Phase: MissionPhase.Active } &&
+    mission.Snapshot().Evidence.Count == 0 && mission.Snapshot().ConsultedSources.Count == 0);
+StorageCheck("terminal alternative route", () => mission.Execute("cat brief.txt").SourceId == "doc:brief");
+StorageCheck("replay earns no extra XP", () => mission.RecordEvidence("doc:brief", "Second observation.").IsSuccess &&
+    mission.Submit(Report("E01")).IsSuccess && mission.Snapshot().Experience == 100);
+StorageCheck("expert has no hint", () =>
+{
+    var expert = new FirstContactSession();
+    return expert.Accept(Difficulty.Expert).IsSuccess && expert.RequestHint() is null;
+});
+StorageCheck("standard can request hint", () =>
+{
+    var standard = new FirstContactSession();
+    return standard.Accept(Difficulty.Standard).IsSuccess && standard.RequestHint() is not null;
+});
 
 Console.WriteLine($"{checks - failures}/{checks} checks passed.");
 return failures == 0 ? 0 : 1;
