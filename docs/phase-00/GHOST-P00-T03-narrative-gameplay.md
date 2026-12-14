@@ -27,14 +27,14 @@ Acte I : rejoindre GHOST et comprendre le mandat. Acte II : explorer l'organisat
 Les états exacts et critères de solution sont réservés aux scénarios de test et à l'évaluateur du moteur; ne pas les afficher dans les briefs ou journaux de développement destinés au joueur. Un dépôt privé ne constitue pas une protection anti-spoiler contre son propriétaire.
 
 ## 4. Systèmes de gameplay
-- Mission board : états Locked, Available, Active, Completed, Replayable. Un seul mandat actif dans Genesis. Une reprise conserve l'état. Une mission terminée peut être rejouée indépendamment sans dégrader la progression.
+- Mission board : états Locked, Available, Active, Completed; Replayable est une capacité dérivée de Completed, pas un état persistant supplémentaire. Une tentative de replay est une session distincte; le statut de réussite historique reste conservé. Un seul mandat actif dans Genesis. Une reprise conserve l'état. Une mission terminée peut être rejouée indépendamment sans dégrader la progression.
 - Journal de preuves : références stables, provenance, horodatage fictif, note personnelle; distinguer observation et hypothèse. Les preuves ne sont pas générées à partir de texte libre non vérifiable.
 - Dialogue : messages scriptés selon état et rôle; choix de demander clarification, consulter les documents ou continuer seul. Aucun faux choix bloquant une mission.
 - Liberté : autoriser plusieurs chemins vers une preuve quand pertinent (terminal ou fichiers, chronologie ou recherche). Les objectifs obligatoires sont indépendants d'une séquence de clics imposée.
 - Monde : horloge logique et événements déterministes; en pause, le temps de jeu ne progresse pas. Pas de minuteur punitif ni de simulation permanente hors application dans Genesis.
 - Conséquences : messages de refus, incohérences documentées, retard fictif ou rapport incomplet; erreurs réversibles et aucune incidence externe. Le moteur contrôle les transitions.
 - Progression : Recruit vers Analyst après campagne, score 50/30/20 et seuil 70 avec objectifs obligatoires (GDD). Crédits symboliques, pas de boutique requise.
-- Difficulté : Guided, Standard, Expert, mêmes règles techniques et critères; Expert sans indices disponibles pendant la mission, débriefing après soumission.
+- Difficulté : Guided, Standard, Expert, mêmes règles techniques et critères; Expert sans indices disponibles pendant la mission, débriefing après soumission. Si la soumission est insuffisante, le débriefing formatif ne révèle pas les réponses obligatoires manquantes et la mission reste active.
 - Rejouabilité : réinitialisation vers état initial versionné, conservation du meilleur score sans cumul XP; variations procédurales réservées aux extensions.
 
 ## 5. Interface narrative
