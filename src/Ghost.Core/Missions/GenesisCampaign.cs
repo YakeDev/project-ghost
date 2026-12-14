@@ -46,7 +46,7 @@ public sealed class GenesisCampaign
     public OrganizationBrief Organization() => GenesisNarrative.Organization;
     public IReadOnlyList<CampaignMessage> Inbox() => GenesisNarrative.Inbox(Missions(), _actions);
     public IReadOnlyList<NarrativeChoice> FollowUpChoices() =>
-        Missions().All(m => m.Experience > 0) && Profile().FollowUpPriority is null
+        Missions().All(m => m.Experience > 0 && m.Phase != MissionPhase.Active) && Profile().FollowUpPriority is null
             ? GenesisNarrative.Choices : Array.Empty<NarrativeChoice>();
     public CampaignCheckpoint Checkpoint() => new(Version, _actions.ToArray());
     public MissionSnapshot FirstState() => _first.Snapshot();
