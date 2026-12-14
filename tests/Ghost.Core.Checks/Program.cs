@@ -795,5 +795,46 @@ StorageCheck("operations shell refuses unsupported host commands", () =>
     !OperationsShell.Execute(shellCampaign, "GEN-02", "observe 192.0.2.20").IsSuccess &&
     !OperationsShell.Execute(shellCampaign, "GEN-02", new string('x', 257)).IsSuccess);
 
+
+var careerCampaign = new GenesisCampaign();
+StorageCheck("career starts with no skill levels or reputation", () =>
+{
+    var career = Ghost.Core.Intelligence.CareerEngine.Build(careerCampaign);
+    return career.Skills.All(s => s.Level == 0) && career.Reputation == 0 && career.Tracks.Count == 6;
+});
+StorageCheck("contracts are locked before prerequisite", () =>
+    careerCampaign.Contracts().All(c => !c.Available && c.Sources.Count == 0) &&
+    !careerCampaign.Apply(new("GEN-01", CampaignActionKind.InspectContract, Target: "CTR-01:manifest")).Success);
+StorageCheck("career skill and contract availability derive from validated mandate", () =>
+    careerCampaign.Apply(new("GEN-01", CampaignActionKind.Accept, Difficulty.Guided)).Success &&
+    careerCampaign.ExecuteFirstTerminal("cat brief.txt").IsSuccess &&
+    careerCampaign.Apply(new("GEN-01", CampaignActionKind.RecordEvidence, Target: "doc:brief", Note: "Synthetic observation.")).Success &&
+    careerCampaign.Apply(new("GEN-01", CampaignActionKind.SubmitFirst, FirstReport: Report("E01"))).Success &&
+    Ghost.Core.Intelligence.CareerEngine.Build(careerCampaign).Skills[0].Level == 1 &&
+    careerCampaign.Contracts()[0].Available && !careerCampaign.Contracts()[1].Available);
+StorageCheck("contract cannot resolve without inspecting evidence", () =>
+    !careerCampaign.Apply(new("GEN-01", CampaignActionKind.ResolveContract, Target: "CTR-01:hold")).Success &&
+    !careerCampaign.Apply(new("GEN-02", CampaignActionKind.InspectContract, Target: "CTR-01:manifest")).Success);
+StorageCheck("contract inspections are authorized and non-duplicable", () =>
+    careerCampaign.Apply(new("GEN-01", CampaignActionKind.InspectContract, Target: "CTR-01:manifest")).Success &&
+    !careerCampaign.Apply(new("GEN-01", CampaignActionKind.InspectContract, Target: "CTR-01:manifest")).Success &&
+    careerCampaign.Apply(new("GEN-01", CampaignActionKind.InspectContract, Target: "CTR-01:receipt")).Success);
+StorageCheck("contract wrong decision rejected and valid resolution earns reputation once", () =>
+    !careerCampaign.Apply(new("GEN-01", CampaignActionKind.ResolveContract, Target: "CTR-01:close")).Success &&
+    careerCampaign.Apply(new("GEN-01", CampaignActionKind.ResolveContract, Target: "CTR-01:hold")).Success &&
+    !careerCampaign.Apply(new("GEN-01", CampaignActionKind.ResolveContract, Target: "CTR-01:hold")).Success &&
+    Ghost.Core.Intelligence.CareerEngine.Build(careerCampaign).Reputation == 25 &&
+    careerCampaign.Experience == 100);
+StorageCheck("career and contracts reconstruct from extended checkpoint", () =>
+    CampaignCodec.TryDecode(CampaignCodec.Encode(careerCampaign), out var restoredCareer) &&
+    restoredCareer is not null && restoredCareer.Contracts()[0].Completed &&
+    restoredCareer.Contracts()[0].Inspected.SequenceEqual(careerCampaign.Contracts()[0].Inspected) &&
+    Ghost.Core.Intelligence.CareerEngine.Build(restoredCareer).Reputation == 25 &&
+    restoredCareer.Experience == careerCampaign.Experience);
+StorageCheck("contract actions rejected during active main operation", () =>
+    careerCampaign.Apply(new("GEN-02", CampaignActionKind.Accept, Difficulty.Standard)).Success &&
+    !careerCampaign.Apply(new("GEN-01", CampaignActionKind.InspectContract, Target: "CTR-01:receipt")).Success &&
+    careerCampaign.Contracts().All(c => !c.Available));
+
 Console.WriteLine($"{checks - failures}/{checks} checks passed.");
 return failures == 0 ? 0 : 1;
