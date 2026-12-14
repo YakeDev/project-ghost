@@ -6,16 +6,29 @@ internal static class WorldConsole
 {
     public static void Run()
     {
-        var world = new VirtualWorld();
-        var terminal = new WorldTerminal(world);
-        Console.WriteLine("GHOST / Virtual World Laboratory v0.1");
+        var world = new DynamicWorldSession();
+        var terminal = world.Terminal;
+        Console.WriteLine("GHOST / Virtual World Laboratory v0.2");
         Console.WriteLine("SIMULATION / OFFLINE / fictional resources only");
-        Console.WriteLine("Type help for virtual commands. :inventory, :services, :topology, :exit for preview controls.");
+        Console.WriteLine("Type help for virtual commands. :inventory, :services, :topology, :advance, :events, :pause, :resume, :exit for preview controls.");
         while (true)
         {
-            Console.Write($"operator@ghost:{terminal.WorkingDirectory}$ ");
+            Console.Write($"[T{world.Tick:D4}] operator@ghost:{terminal.WorkingDirectory}$ ");
             var input = Console.ReadLine();
             if (input is null or ":exit") return;
+            if (input == ":advance")
+            {
+                Console.WriteLine(world.Advance() ? "Logical time advanced." : "Clock paused or scenario ended.");
+                continue;
+            }
+            if (input == ":pause") { world.Pause(); Console.WriteLine("Clock paused."); continue; }
+            if (input == ":resume") { world.Resume(); Console.WriteLine("Clock resumed."); continue; }
+            if (input == ":events")
+            {
+                foreach (var entry in world.Events())
+                    Console.WriteLine($"{entry.Id} | T{entry.Tick:D4} | {entry.Summary}");
+                continue;
+            }
             if (input == ":inventory")
             {
                 foreach (var host in world.Inventory())
@@ -32,7 +45,7 @@ internal static class WorldConsole
             {
                 Console.Write("Virtual host ID: ");
                 var hostId = Console.ReadLine();
-                if (world.InspectHost(hostId) is null)
+                if (!world.Inventory().Any(h => h.Id == hostId))
                 {
                     Console.WriteLine("Host unavailable in this mandate.");
                     continue;
