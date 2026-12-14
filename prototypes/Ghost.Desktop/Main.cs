@@ -1,0 +1,204 @@
+using Godot;
+using Ghost.Core.Terminal;
+
+namespace Ghost.Desktop;
+
+public partial class Main : Control
+{
+    private readonly VirtualTerminal _terminal = new();
+    private readonly SessionStore _store = new();
+    private readonly List<string> _commands = new();
+    private readonly Queue<string> _lines = new();
+    private RichTextLabel _output = null!;
+    private LineEdit _input = null!;
+    private TextEdit _journal = null!;
+    private Label _status = null!;
+    private Button _save = null!;
+    private bool _dirty;
+    private static readonly Color Background = Color.FromHtml("#101318");
+    private static readonly Color Surface = Color.FromHtml("#171C24");
+    private static readonly Color TerminalBackground = Color.FromHtml("#0B111A");
+    private static readonly Color Ink = Color.FromHtml("#E8EDF2");
+    private static readonly Color Accent = Color.FromHtml("#79D4DF");
+    private static readonly Color Muted = Color.FromHtml("#AAB6C5");
+
+    public override void _Ready()
+    {
+        var backdrop = new ColorRect { Color = Background, MouseFilter = MouseFilterEnum.Ignore };
+        AddChild(backdrop);
+        backdrop.SetAnchorsAndOffsetsPreset(LayoutPreset.FullRect);
+
+        var margin = new MarginContainer();
+        AddChild(margin);
+        margin.SetAnchorsAndOffsetsPreset(LayoutPreset.FullRect);
+        foreach (var side in new[] { "left", "top", "right", "bottom" })
+            margin.AddThemeConstantOverride("margin_" + side, 20);
+        var root = new VBoxContainer();
+        root.AddThemeConstantOverride("separation", 12);
+        margin.AddChild(root);
+        var header = LabelOf("G H O S T  /  GENESIS", 24, Accent);
+        root.AddChild(header);
+        var context = LabelOf("2026  //  OFFLINE  //  SIMULATION", 15, Muted);
+        root.AddChild(context);
+        var tabs = new TabContainer { SizeFlagsVertical = SizeFlags.ExpandFill };
+        root.AddChild(tabs);
+        tabs.AddThemeStyleboxOverride("panel", PanelStyle(Surface));
+
+        var terminalTab = new VBoxContainer { Name = "Terminal" };
+        terminalTab.AddThemeConstantOverride("separation", 8);
+        tabs.AddChild(terminalTab);
+        var shell = new PanelContainer { SizeFlagsVertical = SizeFlags.ExpandFill };
+        shell.AddThemeStyleboxOverride("panel", PanelStyle(TerminalBackground));
+        terminalTab.AddChild(shell);
+        var terminalLayout = new VBoxContainer();
+        shell.AddChild(terminalLayout);
+        terminalLayout.AddChild(LabelOf("VIRTUAL SHELL  /  v0.0.2", 14, Accent));
+
+        var mono = new SystemFont
+        {
+            FontNames = new[] { "JetBrains Mono", "IBM Plex Mono", "Cascadia Mono", "Consolas", "monospace" }
+        };
+        _output = new RichTextLabel
+        {
+            BbcodeEnabled = false,
+            ScrollFollowing = true,
+            SelectionEnabled = true,
+            SizeFlagsVertical = SizeFlags.ExpandFill,
+            CustomMinimumSize = new Vector2(0, 150)
+        };
+        _output.AddThemeFontOverride("normal_font", mono);
+        _output.AddThemeFontSizeOverride("normal_font_size", 18);
+        _output.AddThemeColorOverride("default_color", Ink);
+        terminalLayout.AddChild(_output);
+        var promptRow = new HBoxContainer();
+        terminalLayout.AddChild(promptRow);
+        var prompt = LabelOf(VirtualTerminal.Prompt, 17, Accent);
+        prompt.AddThemeFontOverride("font", mono);
+        promptRow.AddChild(prompt);
+        _input = new LineEdit
+        {
+            PlaceholderText = "help",
+            MaxLength = VirtualTerminal.MaxInputLength,
+            SizeFlagsHorizontal = SizeFlags.ExpandFill,
+            CustomMinimumSize = new Vector2(80, 44)
+        };
+        _input.AddThemeFontOverride("font", mono);
+        _input.AddThemeFontSizeOverride("font_size", 18);
+        promptRow.AddChild(_input);
+        var run = new Button { Text = "Run", CustomMinimumSize = new Vector2(64, 44) };
+        promptRow.AddChild(run);
+        run.Pressed += () => Execute(_input.Text);
+        _input.TextSubmitted += Execute;
+
+        var inbox = new VBoxContainer { Name = "Inbox" };
+        tabs.AddChild(inbox);
+        inbox.AddChild(LabelOf("ECHO  /  Welcome to GHOST", 20, Accent));
+        inbox.AddChild(new Label
+        {
+            Text = "This is the technical training workspace. Try the virtual terminal, inspect the two synthetic files, then record an observation in the journal. This is not the final GEN-01 mission.",
+            AutowrapMode = TextServer.AutowrapMode.WordSmart
+        });
+
+        var journalTab = new VBoxContainer { Name = "Journal" };
+        tabs.AddChild(journalTab);
+        journalTab.AddChild(LabelOf("EVIDENCE NOTE  /  synthetic data only", 16, Accent));
+        _journal = new TextEdit
+        {
+            SizeFlagsVertical = SizeFlags.ExpandFill,
+            WrapMode = TextEdit.LineWrappingMode.Boundary,
+            PlaceholderText = "Write your observation here..."
+        };
+        journalTab.AddChild(_journal);
+        _journal.TextChanged += () =>
+        {
+            _dirty = true;
+            _status.Text = _journal.Text.Length > SessionStore.MaxNoteLength
+                ? "Note too long. Limit: 4096 characters." : "Unsaved journal changes.";
+            _save.Disabled = _journal.Text.Length > SessionStore.MaxNoteLength;
+        };
+        var footer = new HBoxContainer();
+        root.AddChild(footer);
+        _status = LabelOf("Initializing...", 14, Muted);
+        _status.AutowrapMode = TextServer.AutowrapMode.WordSmart;
+        _status.SizeFlagsHorizontal = SizeFlags.ExpandFill;
+        footer.AddChild(_status);
+        _save = new Button { Text = "Save session", CustomMinimumSize = new Vector2(120, 44) };
+        footer.AddChild(_save);
+        _save.Pressed += Save;
+        tabs.TabChanged += index => { if (index == 0) _input.GrabFocus(); };
+
+        var loaded = _store.Load();
+        Append("GHOST // virtual session\nType help to inspect supported commands.");
+        foreach (var command in loaded.Snapshot.Commands)
+        {
+            _commands.Add(command);
+            Append(VirtualTerminal.Prompt + " " + command + "\n" + _terminal.Execute(command).Output);
+        }
+        _journal.Text = loaded.Snapshot.Note;
+        _dirty = false;
+        _status.Text = loaded.Status;
+        _input.GrabFocus();
+    }
+
+    private void Execute(string input)
+    {
+        var result = _terminal.Execute(input);
+        // Avoid persisting rejected or potentially sensitive unknown input.
+        Append(VirtualTerminal.Prompt + " " + (result.IsSuccess ? input : "[rejected input]") +
+            "\n" + result.Output);
+        _input.Clear();
+        if (result.IsSuccess)
+        {
+            _commands.Add(input);
+            if (_commands.Count > SessionStore.MaxCommands) _commands.RemoveAt(0);
+            _dirty = true;
+            Save();
+        }
+        else
+        {
+            _status.Text = "Command rejected in the virtual environment." +
+                (_dirty ? " Unsaved changes." : "");
+        }
+        _input.GrabFocus();
+    }
+
+    private void Save()
+    {
+        if (_journal.Text.Length > SessionStore.MaxNoteLength)
+        {
+            _status.Text = "Note too long; shorten it before saving.";
+            return;
+        }
+        var success = _store.Save(new(1, _commands.ToArray(), _journal.Text));
+        _dirty = !success;
+        _status.Text = success ? "Session saved locally." : "Save failed. Changes remain in memory.";
+    }
+
+    private void Append(string text)
+    {
+        _lines.Enqueue(text);
+        while (_lines.Count > SessionStore.MaxCommands + 1) _lines.Dequeue();
+        _output.Text = string.Join("\n\n", _lines);
+    }
+
+    private static Label LabelOf(string text, int size, Color color)
+    {
+        var label = new Label { Text = text };
+        label.AddThemeFontSizeOverride("font_size", size);
+        label.AddThemeColorOverride("font_color", color);
+        return label;
+    }
+
+    private static StyleBoxFlat PanelStyle(Color color) => new()
+    {
+        BgColor = color,
+        CornerRadiusTopLeft = 8,
+        CornerRadiusTopRight = 8,
+        CornerRadiusBottomLeft = 8,
+        CornerRadiusBottomRight = 8,
+        ContentMarginLeft = 14,
+        ContentMarginRight = 14,
+        ContentMarginTop = 12,
+        ContentMarginBottom = 12
+    };
+}
