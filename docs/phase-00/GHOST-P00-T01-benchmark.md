@@ -37,7 +37,7 @@ B. Laboratoires dédiés futurs : services pédagogiques volontairement vulnéra
 Les agents IA futurs ne disposent ni d'un shell hôte ni d'un accès réseau arbitraire; leurs actions passent par une API simulée à permissions minimales. Les résultats techniques restent vérifiables sans IA.
 
 ## Mesurer la fidélité
-Le chiffre 89 % est une ambition de conception et non un résultat. Évaluer les comportements par tests comparatifs documentés avec un environnement de référence autorisé et avec données fictives. Grille provisoire :
+La cible de fidélité technique est fixée à 96 % sur le périmètre de référence validé. Elle est une ambition de conception et non un résultat acquis, ni une promesse de reproduction exhaustive du monde réel. Les capacités non implémentées doivent être comptabilisées comme écarts si elles relèvent du périmètre évalué. Le périmètre et les cas de test sont définis avant l'évaluation. Évaluer les comportements par tests comparatifs documentés avec un environnement de référence autorisé et avec données fictives. Grille provisoire :
 - Système de fichiers et terminal : 25 points.
 - Réseau et services : 25 points.
 - Identités et permissions : 15 points.
