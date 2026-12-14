@@ -320,7 +320,13 @@ public partial class CampaignWorkspace : Control
         var card = Section("OPS / " + m.Mandate.Id + " / " + m.Mandate.Title);
         card.AddChild(Text(SignalExperience.Hook(_mission, _french), 24, Ink));
         var guide = MissionOnboarding.Build(_campaign, _mission, _french);
-        card.AddChild(Text(guide.Context, _fontSize, Ink));
+        var transmission = new PanelContainer();
+        transmission.AddThemeStyleboxOverride("panel", Style(Color.FromHtml("#142230")));
+        card.AddChild(transmission);
+        var channel = new VBoxContainer(); transmission.AddChild(channel);
+        channel.AddChild(Text("COMMS / INCOMING TRANSMISSION", 12, Accent));
+        channel.AddChild(Text(SignalExperience.Transmission(_mission, _french), _fontSize, Ink));
+        card.AddChild(Text(guide.Context, 14, Muted));
         card.AddChild(Text(L("But : ", "Goal: ") + guide.Goal, _fontSize, Accent));
         card.AddChild(Text(m.Mandate.Scope, _fontSize, Muted));
         if (m.Phase == MissionPhase.Active || m.Phase == MissionPhase.Completed)
