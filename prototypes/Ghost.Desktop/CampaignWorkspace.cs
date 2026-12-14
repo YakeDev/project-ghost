@@ -22,7 +22,9 @@ public partial class CampaignWorkspace : Control
     private VBoxContainer _dock = null!, _side = null!;
     private ScrollContainer _dockScroll = null!, _taskScroll = null!;
     private HBoxContainer _tasks = null!;
-    private Label _windowTitle = null!, _sideContext = null!, _alertsLabel = null!;
+    private Label _windowTitle = null!, _sideContext = null!, _alertsLabel = null!, _sideObjectives = null!;
+    private ScrollContainer _sideScroll = null!;
+    private Button _postButton = null!;
     private Button _closeApp = null!, _notificationButton = null!;
     private ProgressBar _progress = null!;
     private bool _ready;
@@ -37,27 +39,38 @@ public partial class CampaignWorkspace : Control
     private int _terminalTheme;
     private bool _dirty;
     private readonly string[] _views = WorkspaceNavigation.Apps.Select(a => a.Name).ToArray();
-    private static readonly Color Ink = Color.FromHtml("#E8EDF2"), Accent = Color.FromHtml("#79D4DF"),
-        Muted = Color.FromHtml("#AAB6C5"), Surface = Color.FromHtml("#171C24");
+    private static readonly Color Ink = Color.FromHtml("#E8F0F5"), Accent = Color.FromHtml("#63E6D4"),
+        Muted = Color.FromHtml("#A6B8C8"), Surface = Color.FromHtml("#101923");
 
     public override void _Ready()
     {
         Theme = DesktopTheme();
         if (OS.HasFeature("mobile")) _desktop.SetPreference(LayoutPreference.Compact);
-        var backdrop = new ColorRect { Color = Color.FromHtml("#101318"), MouseFilter = MouseFilterEnum.Ignore };
+        var backdrop = new ColorRect { Color = Color.FromHtml("#080D13"), MouseFilter = MouseFilterEnum.Ignore };
         AddChild(backdrop);
         backdrop.SetAnchorsAndOffsetsPreset(LayoutPreset.FullRect);
         var margin = new MarginContainer();
         AddChild(margin); margin.SetAnchorsAndOffsetsPreset(LayoutPreset.FullRect);
         foreach (var side in new[] { "left", "right", "top", "bottom" })
             margin.AddThemeConstantOverride("margin_" + side, 12);
-        var root = new VBoxContainer(); root.AddThemeConstantOverride("separation", 10); margin.AddChild(root);
+        var root = new VBoxContainer(); root.AddThemeConstantOverride("separation", 6); margin.AddChild(root);
         var top = new HBoxContainer(); root.AddChild(top);
-        var brand = Text("GHOST / GENESIS", 22, Accent); brand.SizeFlagsHorizontal = SizeFlags.ExpandFill;
+        var brand = Text("GHOST // SIGNAL", 18, Accent); brand.SizeFlagsHorizontal = SizeFlags.ExpandFill;
         top.AddChild(brand);
         _notificationButton = new Button { Text = "Alerts", CustomMinimumSize = new Vector2(64, 48) };
         top.AddChild(_notificationButton); _notificationButton.Pressed += () => ShowPage("Notifications");
-        _context = Text("", 14, Muted); root.AddChild(_context);
+        _context = Text("", 12, Muted); root.AddChild(_context);
+        var zones = new HBoxContainer(); zones.AddThemeConstantOverride("separation", 6); root.AddChild(zones);
+        Action(zones, "01 / HQ", () => ShowPage("Mission Board"));
+        Action(zones, "02 / OPS", OpenOperations);
+        _postButton = new Button { Text = "03 / POSTE", CustomMinimumSize = new Vector2(0, 40), SizeFlagsHorizontal = SizeFlags.ExpandFill };
+        zones.AddChild(_postButton);
+        _postButton.Pressed += () =>
+        {
+            var active = _campaign.Missions().FirstOrDefault(m => m.Phase == MissionPhase.Active);
+            if (active is null) { OpenOperations(); return; }
+            _mission = active.Mandate.Id; ShowPage(SignalExperience.PrimaryTool(_mission));
+        };
         _navigation = new OptionButton { CustomMinimumSize = new Vector2(0, 48) };
         foreach (var view in _views) _navigation.AddItem(view);
         root.AddChild(_navigation);
@@ -65,13 +78,13 @@ public partial class CampaignWorkspace : Control
 
         var workArea = new HBoxContainer { SizeFlagsVertical = SizeFlags.ExpandFill };
         workArea.AddThemeConstantOverride("separation", 10); root.AddChild(workArea);
-        _dockScroll = new ScrollContainer { CustomMinimumSize = new Vector2(132, 0),
+        _dockScroll = new ScrollContainer { CustomMinimumSize = new Vector2(64, 0),
             HorizontalScrollMode = ScrollContainer.ScrollMode.Disabled };
         workArea.AddChild(_dockScroll);
         _dock = new VBoxContainer { SizeFlagsHorizontal = SizeFlags.ExpandFill };
         _dock.AddThemeConstantOverride("separation", 4); _dockScroll.AddChild(_dock);
         var frame = new PanelContainer { SizeFlagsHorizontal = SizeFlags.ExpandFill };
-        frame.AddThemeStyleboxOverride("panel", Style(Color.FromHtml("#101318"))); workArea.AddChild(frame);
+        frame.AddThemeStyleboxOverride("panel", Style(Color.FromHtml("#080D13"))); workArea.AddChild(frame);
         var window = new VBoxContainer(); window.AddThemeConstantOverride("separation", 8); frame.AddChild(window);
         var titleBar = new HBoxContainer(); window.AddChild(titleBar);
         _windowTitle = Text("", 17, Accent); _windowTitle.SizeFlagsHorizontal = SizeFlags.ExpandFill;
@@ -98,13 +111,17 @@ public partial class CampaignWorkspace : Control
         _terminalPage = new VBoxContainer { SizeFlagsVertical = SizeFlags.ExpandFill, Visible = false };
         window.AddChild(_terminalPage);
         _page = _scrollPage;
-        _side = new VBoxContainer { CustomMinimumSize = new Vector2(230, 0) };
-        _side.AddThemeConstantOverride("separation", 10); workArea.AddChild(_side);
-        _side.AddChild(Text("OPERATOR STATUS", 16, Accent));
+        _sideScroll = new ScrollContainer { CustomMinimumSize = new Vector2(256, 0), HorizontalScrollMode = ScrollContainer.ScrollMode.Disabled };
+        workArea.AddChild(_sideScroll);
+        _side = new VBoxContainer { SizeFlagsHorizontal = SizeFlags.ExpandFill };
+        _side.AddThemeConstantOverride("separation", 8); _sideScroll.AddChild(_side);
+        _side.AddChild(Text("01 / OPERATOR STATUS", 13, Accent));
         _sideContext = Text("", 15, Ink); _side.AddChild(_sideContext);
         _progress = new ProgressBar { MinValue = 0, MaxValue = 500, ShowPercentage = false, CustomMinimumSize = new Vector2(0, 8) };
         _side.AddChild(_progress);
-        _alertsLabel = Text("", 14, Muted); _side.AddChild(_alertsLabel);
+        _alertsLabel = Text("", 13, Muted); _side.AddChild(_alertsLabel);
+        _side.AddChild(Text("02 / OBJECTIVES", 13, Accent));
+        _sideObjectives = Text("", 14, Ink); _side.AddChild(_sideObjectives);
         Action(_side, "Current mission", () => ShowPage("Workspace"));
         Action(_side, "Evidence journal", () => ShowPage("Evidence Journal"));
         Action(_side, "Notifications", () => ShowPage("Notifications"));
@@ -112,11 +129,11 @@ public partial class CampaignWorkspace : Control
             VerticalScrollMode = ScrollContainer.ScrollMode.Disabled };
         root.AddChild(_taskScroll);
         _tasks = new HBoxContainer(); _tasks.AddThemeConstantOverride("separation", 5); _taskScroll.AddChild(_tasks);
-        _status = Text("New campaign. Load a local checkpoint in Recovery.", 14, Muted);
+        _status = Text("SIGNAL // Charge ta sauvegarde ou commence une opération.", 12, Muted);
         root.AddChild(_status);
         var footer = new HBoxContainer(); root.AddChild(footer);
-        Action(footer, "Save", () => Confirm("Replace local campaign checkpoint?", Save));
-        Action(footer, "Load", () => Confirm("Replace current campaign and discard unsaved edits?", Load));
+        Action(footer, "Save / Sauvegarder", () => Confirm("Replace local campaign checkpoint?", Save));
+        Action(footer, "Load / Charger", () => Confirm("Replace current campaign and discard unsaved edits?", Load));
         _store = new CampaignStore(ProjectSettings.GlobalizePath("user://genesis-campaign"));
         _ready = true;
         Resized += UpdateLayout;
@@ -145,6 +162,7 @@ public partial class CampaignWorkspace : Control
         _page = view == "Terminal" ? _terminalPage : _scrollPage;
         _contentScroll.ScrollVertical = 0;
         UpdateContext();
+        UpdateLayout();
         switch (view)
         {
             case "Mission Board": Board(); break;
@@ -167,7 +185,7 @@ public partial class CampaignWorkspace : Control
 
     private void UpdateContext()
     {
-        _context.Text = $"2026 / OFFLINE / SIMULATION | {_mission} | {Selected().Phase} | {_campaign.Experience} XP"
+        _context.Text = $"{SignalExperience.StageFor(_view).ToString().ToUpperInvariant()} / 2026 / OFFLINE / SIMULATION | {_mission} | {Selected().Phase} | {_campaign.Experience} XP"
             + (_dirty ? " | Unsaved" : "");
         var profile = _campaign.Profile();
         var active = _campaign.Missions().FirstOrDefault(m => m.Phase == MissionPhase.Active);
@@ -180,6 +198,10 @@ public partial class CampaignWorkspace : Control
             ? $"{L("Objectif suivant", "Next objective")}: {step.Title}"
             : L("Consulter le mandat", "Review the mandate");
         _guideButton.Text = L("Objectifs", "Objectives");
+        _postButton.Disabled = active is null;
+        _sideObjectives.Text = guide.Detailed && guide.Steps.Count > 0
+            ? string.Join("\n\n", guide.Steps.Select(s => (s.Done ? "[OK] " : "[..] ") + s.Title))
+            : guide.Goal;
         _alertsLabel.Text = $"{unread} unread messages\n" +
             (_dirty ? "Campaign changes not saved." : "No unsaved campaign actions.");
     }
@@ -188,9 +210,11 @@ public partial class CampaignWorkspace : Control
     {
         if (!_ready) return;
         var layout = _desktop.LayoutFor(Size.X);
-        _dockScroll.Visible = layout != WorkspaceLayout.Compact;
-        _navigation.Visible = layout == WorkspaceLayout.Compact;
-        _side.Visible = layout == WorkspaceLayout.Wide;
+        var workstation = SignalExperience.StageFor(_view) == SignalStage.Workstation;
+        _dockScroll.Visible = workstation && layout != WorkspaceLayout.Compact;
+        _navigation.Visible = workstation && layout == WorkspaceLayout.Compact;
+        _sideScroll.Visible = workstation && layout == WorkspaceLayout.Wide;
+        _taskScroll.Visible = workstation;
     }
 
     private void RefreshNavigation()
@@ -199,16 +223,18 @@ public partial class CampaignWorkspace : Control
         foreach (var child in _tasks.GetChildren()) { _tasks.RemoveChild(child); child.QueueFree(); }
         var snapshot = _desktop.Snapshot();
         for (int i = 0; i < _views.Length; i++) _navigation.SetItemText(i, AppLabel(_views[i]));
-        foreach (var app in WorkspaceNavigation.Apps)
+        var tools = SignalExperience.ToolsFor(_mission);
+        foreach (var name in tools)
         {
-            var button = new Button { Text = AppLabel(app.Name), TooltipText = app.Name,
-                CustomMinimumSize = new Vector2(0, 34), ToggleMode = true, ButtonPressed = snapshot.Active == app.Name };
-            button.Pressed += () => ShowPage(app.Name);
+            var icon = SignalIcon(name);
+            var button = new Button { Text = icon is null ? AppLabel(name) : "", TooltipText = AppLabel(name),
+                CustomMinimumSize = new Vector2(48, 44), ToggleMode = true, ButtonPressed = snapshot.Active == name };
+            if (icon is not null) { button.Icon = icon; button.IconAlignment = HorizontalAlignment.Center; }
+            button.Pressed += () => ShowPage(name);
             _dock.AddChild(button);
         }
-        foreach (var name in snapshot.OpenApps)
+        foreach (var name in snapshot.OpenApps.Where(tools.Contains))
         {
-            var app = WorkspaceNavigation.Apps.Single(a => a.Name == name);
             var button = new Button { Text = AppLabel(name), TooltipText = name,
                 CustomMinimumSize = new Vector2(76, 48), ToggleMode = true, ButtonPressed = snapshot.Active == name };
             button.Pressed += () => ShowPage(name);
@@ -256,10 +282,11 @@ public partial class CampaignWorkspace : Control
     private void Board()
     {
         var recommended = _campaign.RecommendedMission();
-        var start = Section(L("Commencer ou reprendre", "Start or resume"));
-        start.AddChild(Text(L("Choisis un mandat et suis ses objectifs. Le jeu t'indique où commencer en mode Guidé.", "Choose a mandate and follow its objectives. Guided mode shows where to begin."), _fontSize, Ink));
+        var start = Section("GHOST HQ / GENESIS");
+        AddSignalMark(start);
+        start.AddChild(Text(SignalExperience.Hook(recommended.MissionId ?? _mission, _french), 26, Ink));
         if (recommended.MissionId is { } target)
-            Action(start, L("Ouvrir le mandat recommandé", "Open recommended mandate"), () => { _mission = target; ShowPage("Workspace"); });
+            PrimaryAction(start, L("Ouvrir le dossier opérationnel →", "Open operation file →"), () => { _mission = target; ShowPage("Workspace"); });
         var profile = _campaign.Profile();
         var profileCard = Section("Operator profile / " + profile.Rank);
         profileCard.AddChild(Text($"{profile.CompletedMandates}/{profile.TotalMandates} mandates acknowledged | {profile.Experience} XP", _fontSize, Ink));
@@ -267,19 +294,16 @@ public partial class CampaignWorkspace : Control
         if (profile.FollowUpPriority is not null)
             profileCard.AddChild(Text("Follow-up preference: " + profile.FollowUpPriority, _fontSize, Muted));
         Action(profileCard, $"Inbox / {_campaign.Inbox().Count(m => !m.Read)} unread", () => ShowPage("Inbox"));
-        var recommendation = _campaign.RecommendedMission();
-        var director = Section("Mission Director");
-        director.AddChild(Text(recommendation.Reason, _fontSize, Ink));
-        if (recommendation.MissionId is { } next)
-        {
-            director.AddChild(Text($"Suggested: {next} / {recommendation.SuggestedDifficulty?.ToString() ?? "Existing difficulty"}", _fontSize, Muted));
-            Action(director, "Open recommended mandate", () => { _mission = next; ShowPage("Workspace"); });
-        }
-        Action(director, "Knowledge", () => ShowPage("Knowledge"));
+        var dossier = Section(L("Dossier opérateur", "Operator dossier"));
+        var dossierRow = new HBoxContainer(); dossier.AddChild(dossierRow);
+        Action(dossierRow, L("Acquis", "Skills"), () => ShowPage("Knowledge"));
+        Action(dossierRow, L("Réglages", "Settings"), () => ShowPage("Settings"));
+        Action(dossierRow, L("Sauvegarde", "Recovery"), () => ShowPage("Recovery"));
         foreach (var m in _campaign.Missions())
         {
             var card = Section($"{m.Mandate.Id} / {m.Mandate.Title}");
-            card.AddChild(Text($"{(m.Unlocked ? m.Phase.ToString() : "Locked")}  |  {m.Experience} XP", _fontSize, Muted));
+            card.AddChild(Text(SignalExperience.Hook(m.Mandate.Id, _french), _fontSize, Ink));
+            card.AddChild(Text($"{(m.Unlocked ? m.Phase.ToString() : "Locked")}  |  {m.Experience} XP", 12, Muted));
             Action(card, m.Unlocked ? "Open mandate" : "Locked", () =>
             {
                 _mission = m.Mandate.Id;
@@ -291,7 +315,8 @@ public partial class CampaignWorkspace : Control
     private void Workspace()
     {
         var m = Selected();
-        var card = Section(m.Mandate.Title);
+        var card = Section("OPS / " + m.Mandate.Id + " / " + m.Mandate.Title);
+        card.AddChild(Text(SignalExperience.Hook(_mission, _french), 24, Ink));
         var guide = MissionOnboarding.Build(_campaign, _mission, _french);
         card.AddChild(Text(guide.Context, _fontSize, Ink));
         card.AddChild(Text(L("But : ", "Goal: ") + guide.Goal, _fontSize, Accent));
@@ -303,7 +328,7 @@ public partial class CampaignWorkspace : Control
                 card.AddChild(Text(L("Le mode choisi privilégie l'autonomie. Consulte le mandat pour préparer ton rapport.", "Your chosen mode prioritizes independence. Review the mandate before reporting."), _fontSize, Ink));
             foreach (var step in guide.Steps)
             {
-                card.AddChild(Text((step.Done ? "✓ " : "○ ") + step.Title, _fontSize, step.Done ? Color.FromHtml("#82D6A2") : Ink));
+                card.AddChild(Text((step.Done ? "✓ " : "○ ") + step.Title, _fontSize, step.Done ? Color.FromHtml("#83DEA5") : Ink));
                 if (!step.Done && step == guide.Next)
                 {
                     card.AddChild(Text(step.Detail, _fontSize, Muted));
@@ -313,17 +338,26 @@ public partial class CampaignWorkspace : Control
             if (m.Phase == MissionPhase.Active && guide.Detailed)
                 card.AddChild(Text(L("Les étapes indiquent tes actions, pas si tes conclusions sont correctes.", "Steps track actions, not whether your conclusions are correct."), 14, Muted));
         }
+        if (m.Phase == MissionPhase.Available && m.Unlocked)
+        {
         var difficulty = Choose(card, L("Difficulté", "Difficulty"), new[] { L("Guidé", "Guided"), "Standard", "Expert" });
         var suggestion = _campaign.RecommendedMission();
         difficulty.Select(suggestion.MissionId == _mission && suggestion.SuggestedDifficulty is { } suggested
             ? (int)suggested : 1);
         card.AddChild(Text("You may choose any difficulty; recommendations never change an active attempt.", _fontSize, Muted));
-        Action(card, L("Commencer la mission", "Accept mandate"), () =>
+        PrimaryAction(card, L("Accepter et entrer dans le poste →", "Accept and enter workstation →"), () =>
         {
-            Apply(new(_mission, CampaignActionKind.Accept, (Difficulty)difficulty.Selected));
-            ShowPage("Workspace");
-        }, m.Phase != MissionPhase.Available || !m.Unlocked);
-        Action(card, "Replay completed mandate", () =>
+            if (Apply(new(_mission, CampaignActionKind.Accept, (Difficulty)difficulty.Selected)).Success)
+            {
+                var firstStep = MissionOnboarding.Build(_campaign, _mission, _french).Next;
+                ShowPage(firstStep?.Tool ?? SignalExperience.PrimaryTool(_mission));
+            }
+        });
+        }
+        if (Active)
+            PrimaryAction(card, L("Reprendre l'opération →", "Resume operation →"), () => ShowPage(SignalExperience.PrimaryTool(_mission)));
+        if (m.Phase == MissionPhase.Completed)
+        Action(card, L("Rejouer le mandat", "Replay completed mandate"), () =>
         {
             if (Apply(Cmd(CampaignActionKind.Replay)).Success)
             { ClearDrafts(_mission); _terminalDraft = ""; _transcript.Clear(); _history.Clear(); _historyIndex = 0; }
@@ -337,8 +371,12 @@ public partial class CampaignWorkspace : Control
             }));
         Action(card, "Echo Mentor", () => ShowPage("Echo Mentor"));
         Action(card, "Request hint", () => _status.Text = _campaign.Hint(_mission) ?? "No hint available.", !Active);
-        foreach (var tool in new[] { "Inbox", "Terminal", "Files", "Network Atlas", "Event Viewer", "Evidence Journal", "Report Desk", "Debrief" })
-            Action(_page, AppLabel(tool), () => ShowPage(tool));
+        if (Active)
+        {
+            var tools = Section(L("Outils de l’opération", "Operation tools"));
+            foreach (var tool in SignalExperience.ToolsFor(_mission).Where(t => t != "Workspace"))
+                Action(tools, AppLabel(tool), () => ShowPage(tool));
+        }
     }
 
     private void Inbox()
@@ -387,7 +425,7 @@ public partial class CampaignWorkspace : Control
         var mono = new SystemFont { FontNames = new[] { "JetBrains Mono", "IBM Plex Mono", "Cascadia Mono", "Consolas", "monospace" } };
         var colors = _terminalTheme switch
         {
-            1 => ("#080D09", "#A9E6AC"), 2 => ("#15191F", "#DCE3EA"), _ => ("#0B111A", "#E8EDF2")
+            1 => ("#080D09", "#A9E6AC"), 2 => ("#15191F", "#DCE3EA"), _ => ("#0B111A", "#E8F0F5")
         };
         var panel = new PanelContainer();
         panel.AddThemeStyleboxOverride("panel", Style(Color.FromHtml(colors.Item1)));
@@ -448,7 +486,8 @@ public partial class CampaignWorkspace : Control
     {
         var card = Section("Scoped virtual inventory");
         if (_mission != "GEN-02") { card.AddChild(Text("Network tools are available in Network Atlas.", _fontSize, Muted)); return; }
-        card.AddChild(Text($"Logical time: T{_campaign.AtlasState().Tick:D4}", _fontSize, Accent));
+        card.AddChild(Text($"SIMULATED TOPOLOGY / T{_campaign.AtlasState().Tick:D4}", _fontSize, Accent));
+        AddTopologyGraphic(card);
         foreach (var host in _campaign.Inventory())
         {
             var hostCard = Section($"{host.Name} / {host.VirtualAddress}");
@@ -562,6 +601,8 @@ public partial class CampaignWorkspace : Control
         card.AddChild(Text($"{score.Score}/100", 32, Accent));
         card.AddChild(Text($"Objectives {score.Objectives}/50   Evidence {score.Evidence}/30   Report {score.Report}/20", _fontSize, Ink));
         card.AddChild(Text(score.Feedback, _fontSize, Ink));
+        if (score.Passed)
+            PrimaryAction(card, L("Opération suivante →", "Next operation →"), OpenOperations);
         Action(card, "Review with Echo", () => ShowPage("Echo Mentor"));
         Action(card, "Return to mission", () => ShowPage("Workspace"));
         Action(card, "Mission board", () => ShowPage("Mission Board"));
@@ -659,6 +700,24 @@ public partial class CampaignWorkspace : Control
         dialog.PopupCentered();
     }
 
+    private void OpenOperations()
+    {
+        var next = _campaign.RecommendedMission().MissionId;
+        if (next is not null) _mission = next;
+        ShowPage("Workspace");
+    }
+
+    private void PrimaryAction(Container parent, string label, System.Action handler)
+    {
+        var button = new Button { Text = label, CustomMinimumSize = new Vector2(0, 48), SizeFlagsHorizontal = SizeFlags.ExpandFill };
+        button.AddThemeStyleboxOverride("normal", Style(Accent));
+        button.AddThemeStyleboxOverride("hover", Style(Color.FromHtml("#83DEA5")));
+        button.AddThemeColorOverride("font_color", Color.FromHtml("#080D13"));
+        button.AddThemeColorOverride("font_hover_color", Color.FromHtml("#080D13"));
+        button.AddThemeFontSizeOverride("font_size", _fontSize);
+        parent.AddChild(button); button.Pressed += handler;
+    }
+
     private VBoxContainer Section(string title)
     {
         var panel = new PanelContainer();
@@ -719,29 +778,30 @@ public partial class CampaignWorkspace : Control
 
     private static Godot.Theme DesktopTheme()
     {
-        var theme = new Godot.Theme();
+        var theme = new Godot.Theme { DefaultFont = new SystemFont { FontNames = new[] { "Inter", "Segoe UI", "Arial" } }, DefaultFontSize = 14 };
         theme.SetColor("font_color", "Button", Ink);
         theme.SetColor("font_hover_color", "Button", Ink);
         theme.SetColor("font_pressed_color", "Button", Accent);
         theme.SetColor("font_disabled_color", "Button", Muted);
-        theme.SetStylebox("normal", "Button", Style(Color.FromHtml("#202733")));
+        theme.SetStylebox("normal", "Button", Style(Color.FromHtml("#142230")));
         theme.SetStylebox("hover", "Button", Style(Color.FromHtml("#2B3542")));
-        theme.SetStylebox("pressed", "Button", Style(Color.FromHtml("#35404D")));
+        theme.SetStylebox("pressed", "Button", Style(Color.FromHtml("#344657")));
         theme.SetStylebox("disabled", "Button", Style(Surface));
-        var focus = Style(Color.FromHtml("#101318"));
+        var focus = Style(Color.FromHtml("#080D13"));
         focus.DrawCenter = false;
         focus.BorderColor = Accent;
         focus.BorderWidthTop = focus.BorderWidthRight = focus.BorderWidthBottom = focus.BorderWidthLeft = 2;
         theme.SetStylebox("focus", "Button", focus);
-        theme.SetStylebox("background", "ProgressBar", Style(Color.FromHtml("#202733")));
+        theme.SetStylebox("background", "ProgressBar", Style(Color.FromHtml("#142230")));
         theme.SetStylebox("fill", "ProgressBar", Style(Accent));
         return theme;
     }
 
     private static StyleBoxFlat Style(Color color) => new()
     {
-        BgColor = color, CornerRadiusTopLeft = 8, CornerRadiusTopRight = 8,
-        CornerRadiusBottomLeft = 8, CornerRadiusBottomRight = 8,
-        ContentMarginLeft = 12, ContentMarginRight = 12, ContentMarginTop = 12, ContentMarginBottom = 12
+        BgColor = color, CornerRadiusTopLeft = 3, CornerRadiusTopRight = 3,
+        CornerRadiusBottomLeft = 3, CornerRadiusBottomRight = 3,
+        BorderColor = Color.FromHtml("#344657"), BorderWidthTop = 1, BorderWidthBottom = 1, BorderWidthLeft = 1, BorderWidthRight = 1,
+        ContentMarginLeft = 10, ContentMarginRight = 10, ContentMarginTop = 8, ContentMarginBottom = 8
     };
 }
