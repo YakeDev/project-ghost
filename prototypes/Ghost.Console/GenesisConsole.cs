@@ -7,6 +7,7 @@ internal static class GenesisConsole
     public static void Run()
     {
         var mission = new MissionTimeline();
+        var atlas = new NetworkAtlasSession();
         var store = new GenesisStore(Path.Combine(
             Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),
             "GHOST", "GenesisConsole"));
@@ -19,7 +20,7 @@ internal static class GenesisConsole
         {
             var state = mission.Snapshot();
             Console.WriteLine($"\n{state.Phase} | Attempt {state.Attempt} | XP {state.Experience} | Best {state.BestScore}");
-            Console.WriteLine("1 Accept  2 Terminal  3 Files  4 Journal  5 Report  6 Debrief  7 Hint  8 Replay  9 Events  10 Save  11 Load  0 Exit");
+            Console.WriteLine("1 Accept  2 Terminal  3 Files  4 Journal  5 Report  6 Debrief  7 Hint  8 Replay  9 Events  10 Save  11 Load  12 Network Atlas  0 Exit");
             Console.Write("Select: ");
             var selection = Console.ReadLine();
             switch (selection)
@@ -80,7 +81,11 @@ internal static class GenesisConsole
                     Console.WriteLine($"Score {score.Score}/100 | Objectives {score.Objectives}/50 | Evidence {score.Evidence}/30 | Report {score.Report}/20");
                     Console.WriteLine(score.Feedback); break;
                 case "7": Console.WriteLine(mission.RequestHint() ?? "No hint available."); break;
-                case "8": Show(mission.Replay()); break;
+                case "8":
+                    if (atlas.Snapshot().Phase == MissionPhase.Active)
+                        Console.WriteLine("Finish the active Atlas mandate first.");
+                    else Show(mission.Replay());
+                    break;
                 case "9":
                     foreach (var entry in mission.Events())
                         Console.WriteLine($"T{entry.Tick:D4} | Attempt {entry.Attempt} | {entry.Summary}");
@@ -94,12 +99,24 @@ internal static class GenesisConsole
                     }
                     break;
                 case "11":
-                    Console.Write("Replace current in-memory session with checkpoint? (y/N): ");
+                    Console.Write("Replace GEN-01 session and discard any in-memory GEN-02 progress? (y/N): ");
                     if (Console.ReadLine() == "y")
                     {
                         if (store.TryLoad(out var restored, out var loaded) && restored is not null)
+                        {
                             mission = restored;
+                            atlas = new NetworkAtlasSession();
+                        }
                         Console.WriteLine(loaded);
+                    }
+                    break;
+                case "12":
+                    if (state.Phase != MissionPhase.Completed)
+                        Console.WriteLine("Network Atlas is locked until First Contact is complete.");
+                    else
+                    {
+                        Console.WriteLine("GEN-02 is experimental; its progress is in memory only.");
+                        AtlasConsole.Run(atlas);
                     }
                     break;
                 default: Console.WriteLine("Unknown menu option."); break;
