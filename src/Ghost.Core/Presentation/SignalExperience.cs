@@ -8,7 +8,7 @@ public static class SignalExperience
     public static SignalStage StageFor(string view) => view switch
     {
         "Workspace" or "Debrief" => SignalStage.Operations,
-        "Terminal" or "Files" or "Network Atlas" or "Event Viewer" or "Evidence Journal" or "Report Desk" or "Echo Mentor" => SignalStage.Workstation,
+        "Terminal" or "Files" or "Network Atlas" or "Event Viewer" or "Evidence Journal" or "Report Desk" or "Echo Mentor" or "Inbox" => SignalStage.Workstation,
         _ => SignalStage.Headquarters
     };
 
