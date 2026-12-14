@@ -63,7 +63,7 @@ public sealed class VirtualFileSystem
         return (WorldStatus.Success, node);
     }
 
-    public WorldResult List(VirtualIdentity user, string cwd, string path = ".")
+    internal WorldResult List(VirtualIdentity user, string cwd, string path = ".")
     {
         var (status, node) = Resolve(user, cwd, path);
         if (node is null) return Failure(status);
@@ -77,7 +77,7 @@ public sealed class VirtualFileSystem
         return new(WorldStatus.Success, string.Join("\n", children));
     }
 
-    public WorldResult Read(VirtualIdentity user, string cwd, string? path)
+    internal WorldResult Read(VirtualIdentity user, string cwd, string? path)
     {
         var (status, node) = Resolve(user, cwd, path);
         if (node is null) return Failure(status);
