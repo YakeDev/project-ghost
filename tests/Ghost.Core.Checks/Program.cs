@@ -708,5 +708,45 @@ StorageCheck("SIGNAL presentation does not mutate campaign", () =>
     return onboarding.Checkpoint().Actions.Length == count;
 });
 
+
+var storyCampaign = new GenesisCampaign();
+StorageCheck("story hides locked dossiers and hooks", () =>
+{
+    var dossiers = SignalStory.Dossiers(storyCampaign);
+    return dossiers.Count == 5 && dossiers.Count(d => d.Available) == 1 &&
+        dossiers.Where(d => !d.Available).All(d => d.Hook is null && d.Title == "Dossier classifié");
+});
+StorageCheck("story respects availability of first transmission", () =>
+    SignalStory.Messages(storyCampaign).Single() is { Id: "GEN-01-brief", Read: false } &&
+    SignalStory.Debrief(storyCampaign, "GEN-01") is null);
+StorageCheck("story locale preserves existing message identifiers", () =>
+    SignalStory.Messages(storyCampaign).Select(m => (m.Id, m.Read))
+        .SequenceEqual(storyCampaign.Inbox().Select(m => (m.Id, m.Read))) &&
+    SignalStory.Messages(storyCampaign).Single().Body != SignalStory.Messages(storyCampaign, false).Single().Body);
+StorageCheck("story acknowledgement persists across presentation languages", () =>
+    storyCampaign.Apply(new("GEN-01", CampaignActionKind.ReadMessage, Target: "GEN-01-brief")).Success &&
+    SignalStory.Messages(storyCampaign).Single().Read &&
+    SignalStory.Messages(storyCampaign, false).Single().Read);
+StorageCheck("story completion unlocks next narrative dossier", () =>
+{
+    var dossiers = SignalStory.Dossiers(onboarding);
+    return dossiers[0].Completed && dossiers[1].Available && dossiers[1].Hook is not null &&
+        dossiers.Skip(2).All(d => !d.Available && d.Hook is null) &&
+        SignalStory.Debrief(onboarding, "GEN-01") is not null &&
+        SignalStory.Debrief(onboarding, "GEN-02") is null;
+});
+StorageCheck("story projection does not modify save journal", () =>
+{
+    var count = onboarding.Checkpoint().Actions.Length;
+    _ = SignalStory.Dossiers(onboarding);
+    _ = SignalStory.Messages(onboarding);
+    _ = SignalStory.Debrief(onboarding, "GEN-01");
+    return count == onboarding.Checkpoint().Actions.Length;
+});
+StorageCheck("story projection reconstructs from same checkpoint", () =>
+    CampaignCodec.TryDecode(CampaignCodec.Encode(onboarding), out var restoredStory) && restoredStory is not null &&
+    SignalStory.Messages(onboarding).SequenceEqual(SignalStory.Messages(restoredStory)) &&
+    SignalStory.Dossiers(onboarding).SequenceEqual(SignalStory.Dossiers(restoredStory)));
+
 Console.WriteLine($"{checks - failures}/{checks} checks passed.");
 return failures == 0 ? 0 : 1;
