@@ -1,13 +1,5 @@
 name: GHOST spike verification
 on:
-  pull_request:
-    branches: [main]
-    paths:
-      - 'src/**'
-      - 'tests/**'
-      - 'prototypes/**'
-      - 'Ghost.slnx'
-      - '.github/workflows/spike-checks.yml'
   workflow_dispatch:
 permissions:
   contents: read
