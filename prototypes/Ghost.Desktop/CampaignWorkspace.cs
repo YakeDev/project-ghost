@@ -104,6 +104,7 @@ public partial class CampaignWorkspace : Control
         Resized += UpdateLayout;
         ShowPage("Mission Board");
         UpdateLayout();
+        GD.Print("GHOST_ALPHA_READY");
     }
 
     private CampaignMissionView Selected() => _campaign.Missions().Single(m => m.Mandate.Id == _mission);
