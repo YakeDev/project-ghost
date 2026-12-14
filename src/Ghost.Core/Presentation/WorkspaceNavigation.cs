@@ -16,7 +16,8 @@ public sealed class WorkspaceNavigation
         new("Event Viewer", "Events", "Investigation"), new("Evidence Journal", "Journal", "Investigation"),
         new("Report Desk", "Report", "Operations"), new("Debrief", "Debrief", "Operations"),
         new("Settings", "Settings", "System"), new("Recovery", "Recovery", "System"),
-        new("Notifications", "Alerts", "System")
+        new("Notifications", "Alerts", "System"),
+        new("Echo Mentor", "Echo", "Learning"), new("Knowledge", "Skills", "Learning")
     });
 
     private readonly List<string> _open = new() { "Mission Board" };
