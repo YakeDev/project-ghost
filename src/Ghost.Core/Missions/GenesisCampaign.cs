@@ -5,7 +5,7 @@ using Ghost.Core.Terminal;
 namespace Ghost.Core.Missions;
 
 public enum CampaignActionKind { Accept, Replay, ReadDocument, RecordEvidence, SubmitFirst,
-    Advance, ObserveService, SubmitAtlas, InspectArtifact, SubmitInvestigation, ReadMessage, NarrativeDecision, Restart }
+    Advance, ObserveService, SubmitAtlas, InspectArtifact, SubmitInvestigation, ReadMessage, NarrativeDecision, Restart, InspectContract, ResolveContract }
 public sealed record CampaignAction(string MissionId, CampaignActionKind Kind,
     Difficulty? Difficulty = null, string? Target = null, string? Note = null,
     MissionReport? FirstReport = null, AtlasReport? AtlasReport = null,
@@ -75,6 +75,7 @@ public sealed class GenesisCampaign
     public IReadOnlyList<NarrativeChoice> FollowUpChoices() =>
         Missions().All(m => m.Experience > 0 && m.Phase != MissionPhase.Active) && Profile().FollowUpPriority is null
             ? GenesisNarrative.Choices : Array.Empty<NarrativeChoice>();
+    public IReadOnlyList<ContractView> Contracts() => SideContracts.Build(Missions(), _actions);
     public CampaignCheckpoint Checkpoint() => new(Version, _actions.ToArray());
     public MissionSnapshot FirstState() => _first.Snapshot();
     public AtlasSnapshot AtlasState() => _atlas.Snapshot();
@@ -100,6 +101,12 @@ public sealed class GenesisCampaign
     {
         if (action is null || !WellFormed(action)) return Fail("Invalid campaign action.");
         if (_actions.Count >= MaxActions) return Fail("Campaign journal capacity reached.");
+        if (action.Kind is CampaignActionKind.InspectContract or CampaignActionKind.ResolveContract)
+        {
+            var result = SideContracts.Validate(action, Missions(), _actions);
+            if (result.Success) _actions.Add(action);
+            return result;
+        }
         if (action.Kind == CampaignActionKind.ReadMessage)
         {
             var message = Inbox().FirstOrDefault(m => m.Id == action.Target);
@@ -245,7 +252,7 @@ public sealed class GenesisCampaign
             a.Difficulty.HasValue && !Enum.IsDefined(a.Difficulty.Value)) return false;
         var needsTarget = a.Kind is CampaignActionKind.ReadDocument or CampaignActionKind.RecordEvidence or
             CampaignActionKind.ObserveService or CampaignActionKind.InspectArtifact or
-            CampaignActionKind.ReadMessage or CampaignActionKind.NarrativeDecision;
+            CampaignActionKind.ReadMessage or CampaignActionKind.NarrativeDecision or CampaignActionKind.InspectContract or CampaignActionKind.ResolveContract;
         if (needsTarget != (a.Target is not null) || (a.Target?.Length ?? 0) > 32) return false;
         if ((a.Note is not null) != (a.Kind == CampaignActionKind.RecordEvidence) || (a.Note?.Length ?? 0) > 1000) return false;
         return (a.FirstReport is not null) == (a.Kind == CampaignActionKind.SubmitFirst) &&
