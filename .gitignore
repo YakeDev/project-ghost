@@ -1,0 +1,14 @@
+**/bin/
+**/obj/
+.vs/
+.idea/
+.godot/
+*.user
+*.suo
+*.pfx
+*.keystore
+*.jks
+.env
+.env.*
+saves/
+TestResults/
