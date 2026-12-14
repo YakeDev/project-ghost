@@ -106,6 +106,13 @@ public partial class CampaignWorkspace : Control
 
     private void Board()
     {
+        var profile = _campaign.Profile();
+        var profileCard = Section("Operator profile / " + profile.Rank);
+        profileCard.AddChild(Text($"{profile.CompletedMandates}/{profile.TotalMandates} mandates acknowledged | {profile.Experience} XP", _fontSize, Ink));
+        profileCard.AddChild(Text("Training tier: " + profile.AuthorizationTier, _fontSize, Muted));
+        if (profile.FollowUpPriority is not null)
+            profileCard.AddChild(Text("Follow-up preference: " + profile.FollowUpPriority, _fontSize, Muted));
+        Action(profileCard, $"Inbox / {_campaign.Inbox().Count(m => !m.Read)} unread", () => ShowPage("Inbox"));
         foreach (var m in _campaign.Missions())
         {
             var card = Section($"{m.Mandate.Id} / {m.Mandate.Title}");
@@ -144,10 +151,35 @@ public partial class CampaignWorkspace : Control
 
     private void Inbox()
     {
-        var card = Section("ECHO / Operator briefing");
-        card.AddChild(Text("Your mandate defines the authorized fictional resources. Preserve observations and use the report desk.", _fontSize, Ink));
-        var mira = Section("MIRA / Mission context");
-        mira.AddChild(Text(Selected().Mandate.Brief, _fontSize, Ink));
+        var organization = _campaign.Organization();
+        var intro = Section(organization.Name + " / fictional partner");
+        intro.AddChild(Text(organization.Description, _fontSize, Muted));
+        var messages = _campaign.Inbox();
+        var card = Section($"Operations inbox / {messages.Count(m => !m.Read)} unread");
+        foreach (var message in messages.Reverse())
+        {
+            var row = Section($"{(message.Read ? "READ" : "NEW")} / {message.Sender} / {message.Subject}");
+            row.AddChild(Text(message.Body, _fontSize, Ink));
+            if (!message.Read)
+                Action(row, "Mark read", () =>
+                {
+                    Apply(new(message.Id[..6], CampaignActionKind.ReadMessage, Target: message.Id));
+                    ShowPage("Inbox");
+                });
+        }
+        var choices = _campaign.FollowUpChoices();
+        if (choices.Count > 0)
+        {
+            var followup = Section("Follow-up planning");
+            followup.AddChild(Text("Record one preference. It does not change the mission score.", _fontSize, Muted));
+            foreach (var choice in choices)
+                Action(followup, choice.Label, () => Confirm("Record this follow-up priority?", () =>
+                {
+                    Apply(new("GEN-05", CampaignActionKind.NarrativeDecision, Target: choice.Id));
+                    ShowPage("Inbox");
+                }));
+        }
+        card.AddChild(Text("All messages are local fictional narrative content.", _fontSize, Muted));
     }
 
     private void Terminal()
