@@ -135,7 +135,7 @@ public partial class CampaignWorkspace : Control
         if (!_desktop.Open(view)) return;
         _view = view;
         _navigation.Select(Array.IndexOf(_views, view));
-        _windowTitle.Text = view;
+        _windowTitle.Text = AppLabel(view);
         _closeApp.Disabled = view == "Mission Board";
         RefreshNavigation();
         foreach (var page in new[] { _scrollPage, _terminalPage })
@@ -198,9 +198,10 @@ public partial class CampaignWorkspace : Control
         foreach (var child in _dock.GetChildren()) { _dock.RemoveChild(child); child.QueueFree(); }
         foreach (var child in _tasks.GetChildren()) { _tasks.RemoveChild(child); child.QueueFree(); }
         var snapshot = _desktop.Snapshot();
+        for (int i = 0; i < _views.Length; i++) _navigation.SetItemText(i, AppLabel(_views[i]));
         foreach (var app in WorkspaceNavigation.Apps)
         {
-            var button = new Button { Text = app.ShortName, TooltipText = app.Name,
+            var button = new Button { Text = AppLabel(app.Name), TooltipText = app.Name,
                 CustomMinimumSize = new Vector2(0, 34), ToggleMode = true, ButtonPressed = snapshot.Active == app.Name };
             button.Pressed += () => ShowPage(app.Name);
             _dock.AddChild(button);
@@ -208,7 +209,7 @@ public partial class CampaignWorkspace : Control
         foreach (var name in snapshot.OpenApps)
         {
             var app = WorkspaceNavigation.Apps.Single(a => a.Name == name);
-            var button = new Button { Text = app.ShortName, TooltipText = name,
+            var button = new Button { Text = AppLabel(name), TooltipText = name,
                 CustomMinimumSize = new Vector2(76, 48), ToggleMode = true, ButtonPressed = snapshot.Active == name };
             button.Pressed += () => ShowPage(name);
             _tasks.AddChild(button);
@@ -337,7 +338,7 @@ public partial class CampaignWorkspace : Control
         Action(card, "Echo Mentor", () => ShowPage("Echo Mentor"));
         Action(card, "Request hint", () => _status.Text = _campaign.Hint(_mission) ?? "No hint available.", !Active);
         foreach (var tool in new[] { "Inbox", "Terminal", "Files", "Network Atlas", "Event Viewer", "Evidence Journal", "Report Desk", "Debrief" })
-            Action(_page, tool, () => ShowPage(tool));
+            Action(_page, AppLabel(tool), () => ShowPage(tool));
     }
 
     private void Inbox()
@@ -430,9 +431,9 @@ public partial class CampaignWorkspace : Control
 
     private void Files()
     {
-        var card = Section("Authorized resources");
+        var card = Section(L("Ressources autorisées", "Authorized resources"));
         if (!Active) { card.AddChild(Text("Accept a mandate first.", _fontSize, Muted)); return; }
-        var preview = Text("Select a resource.", _fontSize, Ink);
+        var preview = Text(L("Sélectionne un document pour le lire.", "Select a resource."), _fontSize, Ink);
         if (_mission == "GEN-01")
             foreach (var file in new[] { "brief.txt", "notes.txt" })
                 Action(card, file, () => preview.Text = Apply(Cmd(CampaignActionKind.ReadDocument, file)).Message);
@@ -502,7 +503,7 @@ public partial class CampaignWorkspace : Control
 
     private void Report()
     {
-        var card = Section("Structured assessment");
+        var card = Section(L("Rapport d’investigation", "Structured assessment"));
         if (!Active) { card.AddChild(Text("No active mandate.", _fontSize, Muted)); return; }
         if (_mission == "GEN-01")
         {
@@ -513,7 +514,7 @@ public partial class CampaignWorkspace : Control
             var hypothesis = Field(card, L("Hypothèse / justification", "Hypothesis"));
             var confidence = Choose(card, L("Confiance", "Confidence"), new[] { L("Faible", "Low"), L("Moyenne", "Medium"), L("Élevée", "High") });
             var recommendation = Choose(card, L("Recommandation", "Recommendation"), new[] { L("Choisir", "Choose"), L("Documenter dans le périmètre", "Document within scope"), L("Dépasser le mandat", "Expand beyond mandate") });
-            Action(card, "Submit report", () => Submit(new(_mission, CampaignActionKind.SubmitFirst, FirstReport:
+            Action(card, L("Soumettre le rapport", "Submit report"), () => Submit(new(_mission, CampaignActionKind.SubmitFirst, FirstReport:
                 new((Finding)finding.Selected, evidence.Selected > 0 && evidence.Selected <= evidenceItems.Length ? evidenceItems[evidence.Selected - 1].Id : null, hypothesis.Text, (Confidence)confidence.Selected, (Recommendation)recommendation.Selected))));
         }
         else if (_mission == "GEN-02")
@@ -592,6 +593,18 @@ public partial class CampaignWorkspace : Control
     }
 
     private string L(string fr, string en) => _french ? fr : en;
+
+    private string AppLabel(string name) => !_french
+        ? WorkspaceNavigation.Apps.Single(a => a.Name == name).ShortName
+        : name switch
+        {
+            "Mission Board" => "Missions", "Workspace" => "Mandat", "Inbox" => "Messages",
+            "Terminal" => "Terminal", "Files" => "Fichiers", "Network Atlas" => "Réseau",
+            "Event Viewer" => "Événements", "Evidence Journal" => "Journal", "Report Desk" => "Rapport",
+            "Debrief" => "Bilan", "Settings" => "Réglages", "Recovery" => "Sauvegarde",
+            "Notifications" => "Alertes", "Echo Mentor" => "Echo", "Knowledge" => "Acquis",
+            _ => name
+        };
 
     private void Settings()
     {
