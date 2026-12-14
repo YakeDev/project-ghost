@@ -19,8 +19,8 @@ public static class SignalExperience
 
     public static IReadOnlyList<string> ToolsFor(string missionId)
     {
-        var tools = new List<string> { "Workspace" };
-        if (missionId == "GEN-01") tools.AddRange(new[] { "Terminal", "Files" });
+        var tools = new List<string> { "Workspace", "Terminal" };
+        if (missionId == "GEN-01") tools.Add("Files");
         else if (missionId == "GEN-02") tools.AddRange(new[] { "Network Atlas", "Event Viewer" });
         else tools.Add("Files");
         tools.AddRange(new[] { "Evidence Journal", "Report Desk", "Inbox", "Echo Mentor" });
