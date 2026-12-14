@@ -19,7 +19,8 @@ public partial class CampaignWorkspace : Control
     private ScrollContainer _dockScroll = null!, _taskScroll = null!;
     private HBoxContainer _tasks = null!;
     private Label _windowTitle = null!, _sideContext = null!, _alertsLabel = null!;
-    private Button _closeApp = null!;
+    private Button _closeApp = null!, _notificationButton = null!;
+    private ProgressBar _progress = null!;
     private bool _ready;
     private string _terminalDraft = "";
     private string _mission = "GEN-01", _view = "Mission Board";
@@ -37,6 +38,8 @@ public partial class CampaignWorkspace : Control
 
     public override void _Ready()
     {
+        Theme = DesktopTheme();
+        if (OS.HasFeature("mobile")) _desktop.SetPreference(LayoutPreference.Compact);
         var backdrop = new ColorRect { Color = Color.FromHtml("#101318"), MouseFilter = MouseFilterEnum.Ignore };
         AddChild(backdrop);
         backdrop.SetAnchorsAndOffsetsPreset(LayoutPreset.FullRect);
@@ -48,8 +51,8 @@ public partial class CampaignWorkspace : Control
         var top = new HBoxContainer(); root.AddChild(top);
         var brand = Text("GHOST / GENESIS", 22, Accent); brand.SizeFlagsHorizontal = SizeFlags.ExpandFill;
         top.AddChild(brand);
-        var notificationButton = new Button { Text = "Alerts", CustomMinimumSize = new Vector2(64, 48) };
-        top.AddChild(notificationButton); notificationButton.Pressed += () => ShowPage("Notifications");
+        _notificationButton = new Button { Text = "Alerts", CustomMinimumSize = new Vector2(64, 48) };
+        top.AddChild(_notificationButton); _notificationButton.Pressed += () => ShowPage("Notifications");
         _context = Text("", 14, Muted); root.AddChild(_context);
         _navigation = new OptionButton { CustomMinimumSize = new Vector2(0, 48) };
         foreach (var view in _views) _navigation.AddItem(view);
@@ -81,6 +84,8 @@ public partial class CampaignWorkspace : Control
         _side.AddThemeConstantOverride("separation", 10); workArea.AddChild(_side);
         _side.AddChild(Text("OPERATOR STATUS", 16, Accent));
         _sideContext = Text("", 15, Ink); _side.AddChild(_sideContext);
+        _progress = new ProgressBar { MinValue = 0, MaxValue = 500, ShowPercentage = false, CustomMinimumSize = new Vector2(0, 8) };
+        _side.AddChild(_progress);
         _alertsLabel = Text("", 14, Muted); _side.AddChild(_alertsLabel);
         Action(_side, "Current mission", () => ShowPage("Workspace"));
         Action(_side, "Evidence journal", () => ShowPage("Evidence Journal"));
@@ -142,7 +147,10 @@ public partial class CampaignWorkspace : Control
         var profile = _campaign.Profile();
         var active = _campaign.Missions().FirstOrDefault(m => m.Phase == MissionPhase.Active);
         _sideContext.Text = $"{profile.Rank}\n{profile.CompletedMandates}/{profile.TotalMandates} completed\n{profile.Experience} XP\nActive: {active?.Mandate.Id ?? "None"}\nSelected: {_mission}";
-        _alertsLabel.Text = $"{_campaign.Inbox().Count(m => !m.Read)} unread messages\n" +
+        var unread = _campaign.Inbox().Count(m => !m.Read);
+        _notificationButton.Text = $"Alerts ({unread})";
+        _progress.Value = profile.Experience;
+        _alertsLabel.Text = $"{unread} unread messages\n" +
             (_dirty ? "Campaign changes not saved." : "No unsaved campaign actions.");
     }
 
@@ -190,7 +198,7 @@ public partial class CampaignWorkspace : Control
         operations.AddChild(Text(active is null ? "No active mandate." : $"Active: {active.Mandate.Id} / {active.Mandate.Title}", _fontSize, Ink));
         if (active is not null)
             Action(operations, "Resume active mandate", () => { _mission = active.Mandate.Id; ShowPage("Workspace"); });
-        operations.AddChild(Text(_dirty ? "Unsaved campaign actions." : "Campaign checkpoint has no pending changes.", _fontSize, Muted));
+        operations.AddChild(Text(_dirty ? "Unsaved campaign actions." : "No unsaved committed actions.", _fontSize, Muted));
         Action(operations, "Recovery", () => ShowPage("Recovery"));
         if (_campaign.AtlasState().Phase != MissionPhase.Available)
         {
@@ -587,6 +595,27 @@ public partial class CampaignWorkspace : Control
             _draftFields.Remove(key);
         foreach (var key in _draftChoices.Keys.Where(k => k.StartsWith(prefix, StringComparison.Ordinal)).ToArray())
             _draftChoices.Remove(key);
+    }
+
+    private static Godot.Theme DesktopTheme()
+    {
+        var theme = new Godot.Theme();
+        theme.SetColor("font_color", "Button", Ink);
+        theme.SetColor("font_hover_color", "Button", Ink);
+        theme.SetColor("font_pressed_color", "Button", Accent);
+        theme.SetColor("font_disabled_color", "Button", Muted);
+        theme.SetStylebox("normal", "Button", Style(Color.FromHtml("#202733")));
+        theme.SetStylebox("hover", "Button", Style(Color.FromHtml("#2B3542")));
+        theme.SetStylebox("pressed", "Button", Style(Color.FromHtml("#35404D")));
+        theme.SetStylebox("disabled", "Button", Style(Surface));
+        var focus = Style(Color.FromHtml("#101318"));
+        focus.DrawCenter = false;
+        focus.BorderColor = Accent;
+        focus.BorderWidthTop = focus.BorderWidthRight = focus.BorderWidthBottom = focus.BorderWidthLeft = 2;
+        theme.SetStylebox("focus", "Button", focus);
+        theme.SetStylebox("background", "ProgressBar", Style(Color.FromHtml("#202733")));
+        theme.SetStylebox("fill", "ProgressBar", Style(Accent));
+        return theme;
     }
 
     private static StyleBoxFlat Style(Color color) => new()
