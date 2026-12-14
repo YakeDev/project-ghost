@@ -1,5 +1,11 @@
 using Ghost.Core.Terminal;
 
+if (args.Contains("--campaign", StringComparer.Ordinal))
+{
+    Ghost.ConsolePrototype.CampaignConsole.Run();
+    return;
+}
+
 if (args.Contains("--world", StringComparer.Ordinal))
 {
     Ghost.ConsolePrototype.WorldConsole.Run();
