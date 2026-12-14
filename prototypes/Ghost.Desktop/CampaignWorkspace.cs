@@ -11,7 +11,11 @@ public partial class CampaignWorkspace : Control
 {
     private GenesisCampaign _campaign = new();
     private CampaignStore _store = null!;
-    private VBoxContainer _page = null!;
+    private VBoxContainer _page = null!, _scrollPage = null!, _terminalPage = null!;
+    private ScrollContainer _contentScroll = null!;
+    private Label _guideLabel = null!;
+    private Button _guideButton = null!;
+    private bool _french = true;
     private Label _context = null!, _status = null!;
     private OptionButton _navigation = null!;
     private readonly WorkspaceNavigation _desktop = new();
@@ -75,11 +79,25 @@ public partial class CampaignWorkspace : Control
         _closeApp = new Button { Text = "Close", CustomMinimumSize = new Vector2(64, 48) };
         titleBar.AddChild(_closeApp);
         _closeApp.Pressed += () => { if (_desktop.Close(_desktop.Active)) ShowPage(_desktop.Active); };
-        var scroll = new ScrollContainer { SizeFlagsVertical = SizeFlags.ExpandFill,
+        var guideBar = new HBoxContainer(); window.AddChild(guideBar);
+        _guideLabel = Text("", 14, Muted); _guideLabel.SizeFlagsHorizontal = SizeFlags.ExpandFill;
+        guideBar.AddChild(_guideLabel);
+        _guideButton = new Button { Text = "Objectifs", CustomMinimumSize = new Vector2(0, 40) };
+        guideBar.AddChild(_guideButton);
+        _guideButton.Pressed += () =>
+        {
+            var active = _campaign.Missions().FirstOrDefault(m => m.Phase == MissionPhase.Active);
+            if (active is not null) _mission = active.Mandate.Id;
+            ShowPage("Workspace");
+        };
+        _contentScroll = new ScrollContainer { SizeFlagsVertical = SizeFlags.ExpandFill,
             HorizontalScrollMode = ScrollContainer.ScrollMode.Disabled };
-        window.AddChild(scroll);
-        _page = new VBoxContainer { SizeFlagsHorizontal = SizeFlags.ExpandFill };
-        _page.AddThemeConstantOverride("separation", 12); scroll.AddChild(_page);
+        window.AddChild(_contentScroll);
+        _scrollPage = new VBoxContainer { SizeFlagsHorizontal = SizeFlags.ExpandFill };
+        _scrollPage.AddThemeConstantOverride("separation", 8); _contentScroll.AddChild(_scrollPage);
+        _terminalPage = new VBoxContainer { SizeFlagsVertical = SizeFlags.ExpandFill, Visible = false };
+        window.AddChild(_terminalPage);
+        _page = _scrollPage;
         _side = new VBoxContainer { CustomMinimumSize = new Vector2(230, 0) };
         _side.AddThemeConstantOverride("separation", 10); workArea.AddChild(_side);
         _side.AddChild(Text("OPERATOR STATUS", 16, Accent));
@@ -120,9 +138,13 @@ public partial class CampaignWorkspace : Control
         _windowTitle.Text = view;
         _closeApp.Disabled = view == "Mission Board";
         RefreshNavigation();
-        foreach (var child in _page.GetChildren()) { _page.RemoveChild(child); child.QueueFree(); }
+        foreach (var page in new[] { _scrollPage, _terminalPage })
+            foreach (var child in page.GetChildren()) { page.RemoveChild(child); child.QueueFree(); }
+        _contentScroll.Visible = view != "Terminal";
+        _terminalPage.Visible = view == "Terminal";
+        _page = view == "Terminal" ? _terminalPage : _scrollPage;
+        _contentScroll.ScrollVertical = 0;
         UpdateContext();
-        _page.AddChild(Text(view.ToUpperInvariant(), 22, Accent));
         switch (view)
         {
             case "Mission Board": Board(); break;
@@ -153,6 +175,11 @@ public partial class CampaignWorkspace : Control
         var unread = _campaign.Inbox().Count(m => !m.Read);
         _notificationButton.Text = $"Alerts ({unread})";
         _progress.Value = profile.Experience;
+        var guide = MissionOnboarding.Build(_campaign, active?.Mandate.Id ?? _mission, _french);
+        _guideLabel.Text = guide.Next is { } step
+            ? $"{L("Objectif suivant", "Next objective")}: {step.Title}"
+            : L("Consulter le mandat", "Review the mandate");
+        _guideButton.Text = L("Objectifs", "Objectives");
         _alertsLabel.Text = $"{unread} unread messages\n" +
             (_dirty ? "Campaign changes not saved." : "No unsaved campaign actions.");
     }
@@ -174,7 +201,7 @@ public partial class CampaignWorkspace : Control
         foreach (var app in WorkspaceNavigation.Apps)
         {
             var button = new Button { Text = app.ShortName, TooltipText = app.Name,
-                CustomMinimumSize = new Vector2(0, 48), ToggleMode = true, ButtonPressed = snapshot.Active == app.Name };
+                CustomMinimumSize = new Vector2(0, 34), ToggleMode = true, ButtonPressed = snapshot.Active == app.Name };
             button.Pressed += () => ShowPage(app.Name);
             _dock.AddChild(button);
         }
@@ -227,6 +254,11 @@ public partial class CampaignWorkspace : Control
 
     private void Board()
     {
+        var recommended = _campaign.RecommendedMission();
+        var start = Section(L("Commencer ou reprendre", "Start or resume"));
+        start.AddChild(Text(L("Choisis un mandat et suis ses objectifs. Le jeu t'indique où commencer en mode Guidé.", "Choose a mandate and follow its objectives. Guided mode shows where to begin."), _fontSize, Ink));
+        if (recommended.MissionId is { } target)
+            Action(start, L("Ouvrir le mandat recommandé", "Open recommended mandate"), () => { _mission = target; ShowPage("Workspace"); });
         var profile = _campaign.Profile();
         var profileCard = Section("Operator profile / " + profile.Rank);
         profileCard.AddChild(Text($"{profile.CompletedMandates}/{profile.TotalMandates} mandates acknowledged | {profile.Experience} XP", _fontSize, Ink));
@@ -259,14 +291,33 @@ public partial class CampaignWorkspace : Control
     {
         var m = Selected();
         var card = Section(m.Mandate.Title);
+        var guide = MissionOnboarding.Build(_campaign, _mission, _french);
+        card.AddChild(Text(guide.Context, _fontSize, Ink));
+        card.AddChild(Text(L("But : ", "Goal: ") + guide.Goal, _fontSize, Accent));
         card.AddChild(Text(m.Mandate.Scope, _fontSize, Muted));
-        card.AddChild(Text(m.Mandate.Brief, _fontSize, Ink));
-        var difficulty = Choose(card, "Difficulty", new[] { "Guided", "Standard", "Expert" });
+        if (m.Phase == MissionPhase.Active || m.Phase == MissionPhase.Completed)
+        {
+            card.AddChild(Text(L("Étapes de travail (pas une note)", "Workflow milestones (not a score)"), _fontSize, Accent));
+            if (!guide.Detailed)
+                card.AddChild(Text(L("Le mode choisi privilégie l'autonomie. Consulte le mandat pour préparer ton rapport.", "Your chosen mode prioritizes independence. Review the mandate before reporting."), _fontSize, Ink));
+            foreach (var step in guide.Steps)
+            {
+                card.AddChild(Text((step.Done ? "✓ " : "○ ") + step.Title, _fontSize, step.Done ? Color.FromHtml("#82D6A2") : Ink));
+                if (!step.Done && step == guide.Next)
+                {
+                    card.AddChild(Text(step.Detail, _fontSize, Muted));
+                    Action(card, L("Continuer : ", "Continue: ") + step.Title, () => ShowPage(step.Tool));
+                }
+            }
+            if (m.Phase == MissionPhase.Active && guide.Detailed)
+                card.AddChild(Text(L("Les étapes indiquent tes actions, pas si tes conclusions sont correctes.", "Steps track actions, not whether your conclusions are correct."), 14, Muted));
+        }
+        var difficulty = Choose(card, L("Difficulté", "Difficulty"), new[] { L("Guidé", "Guided"), "Standard", "Expert" });
         var suggestion = _campaign.RecommendedMission();
         difficulty.Select(suggestion.MissionId == _mission && suggestion.SuggestedDifficulty is { } suggested
             ? (int)suggested : 1);
         card.AddChild(Text("You may choose any difficulty; recommendations never change an active attempt.", _fontSize, Muted));
-        Action(card, "Accept mandate", () =>
+        Action(card, L("Commencer la mission", "Accept mandate"), () =>
         {
             Apply(new(_mission, CampaignActionKind.Accept, (Difficulty)difficulty.Selected));
             ShowPage("Workspace");
@@ -325,6 +376,8 @@ public partial class CampaignWorkspace : Control
     private void Terminal()
     {
         var card = Section("Virtual shell / GEN-01");
+        ((Control)card.GetParent()).SizeFlagsVertical = SizeFlags.ExpandFill;
+        card.SizeFlagsVertical = SizeFlags.ExpandFill;
         if (!ActiveFirst)
         {
             card.AddChild(Text("The campaign terminal is available during First Contact. Other mandates use their dedicated tools.", _fontSize, Muted));
@@ -337,28 +390,30 @@ public partial class CampaignWorkspace : Control
         };
         var panel = new PanelContainer();
         panel.AddThemeStyleboxOverride("panel", Style(Color.FromHtml(colors.Item1)));
+        panel.SizeFlagsVertical = SizeFlags.ExpandFill;
         card.AddChild(panel);
         var log = new RichTextLabel { BbcodeEnabled = false, SelectionEnabled = true, ScrollFollowing = true,
-            CustomMinimumSize = new Vector2(0, 260) };
+            CustomMinimumSize = new Vector2(0, 64), SizeFlagsVertical = SizeFlags.ExpandFill };
         log.AddThemeFontOverride("normal_font", mono);
         log.AddThemeFontSizeOverride("normal_font_size", _fontSize);
         log.AddThemeColorOverride("default_color", Color.FromHtml(colors.Item2));
         panel.AddChild(log);
         void Refresh() => log.Text = "GHOST / OFFLINE / SIMULATION\nType help for available commands.\n\n" + string.Join("\n\n", _transcript);
         Refresh();
-        card.AddChild(Text("operator@ghost:~$", _fontSize, Accent));
-        var input = new LineEdit { MaxLength = 256, PlaceholderText = "Virtual command", CustomMinimumSize = new Vector2(0, 48) };
+        var commandRow = new HBoxContainer(); card.AddChild(commandRow);
+        var prompt = Text("operator@ghost:~$", 14, Accent); prompt.AddThemeFontOverride("font", mono); commandRow.AddChild(prompt);
+        var input = new LineEdit { MaxLength = 256, PlaceholderText = L("Commande", "Command"), CustomMinimumSize = new Vector2(0, 40), SizeFlagsHorizontal = SizeFlags.ExpandFill };
         input.AddThemeFontOverride("font", mono); input.Text = _terminalDraft;
         input.TextChanged += value => _terminalDraft = value;
-        card.AddChild(input);
+        commandRow.AddChild(input);
         void Run(string value)
         {
             var result = _campaign.ExecuteFirstTerminal(value);
             if (result.IsSuccess && result.SourceId is not null) _dirty = true;
-            _transcript.Enqueue((result.IsSuccess ? value : "[rejected input]") + "\n" + result.Output);
+            _transcript.Enqueue((result.IsSuccess ? "operator@ghost:~$ " + value : "[rejected input]") + "\n" + result.Output);
             while (_transcript.Count > 60) _transcript.Dequeue();
             if (result.IsSuccess) { _history.Add(value); if (_history.Count > 60) _history.RemoveAt(0); }
-            _historyIndex = _history.Count; _terminalDraft = ""; input.Clear(); Refresh(); UpdateContext();
+            _historyIndex = _history.Count; _terminalDraft = ""; input.Clear(); Refresh(); UpdateContext(); input.GrabFocus();
         }
         input.TextSubmitted += Run;
         input.GuiInput += e =>
@@ -368,7 +423,9 @@ public partial class CampaignWorkspace : Control
             input.Text = _historyIndex == _history.Count ? "" : _history[_historyIndex];
             _terminalDraft = input.Text; input.CaretColumn = input.Text.Length; input.AcceptEvent();
         };
-        Action(card, "Run", () => Run(input.Text));
+        var runButton = new Button { Text = L("Exécuter", "Run"), CustomMinimumSize = new Vector2(0, 40) };
+        commandRow.AddChild(runButton); runButton.Pressed += () => Run(input.Text);
+        input.CallDeferred(Control.MethodName.GrabFocus);
     }
 
     private void Files()
@@ -416,16 +473,17 @@ public partial class CampaignWorkspace : Control
 
     private void Evidence()
     {
-        var card = Section("Evidence journal");
+        var card = Section(L("Journal des preuves", "Evidence journal"));
         if (_mission == "GEN-01")
         {
             var snapshot = _campaign.FirstState();
             foreach (var item in snapshot.Evidence)
                 card.AddChild(Text($"{item.Id} / {item.SourceId}\n{item.Observation}", _fontSize, Ink));
             var sources = snapshot.ConsultedSources.ToArray();
-            var choice = Choose(card, "Verified source", sources);
-            var note = Field(card, "Observation (synthetic text only)");
-            Action(card, "Record evidence", () =>
+            card.AddChild(Text(L("Une preuve est une observation liée à une source que tu as consultée. Décris un fait, sans inventer.", "Evidence is an observation linked to a source you inspected. Describe a fact, without guessing."), _fontSize, Muted));
+            var choice = Choose(card, L("Source vérifiée", "Verified source"), sources);
+            var note = Field(card, L("Observation (texte fictif uniquement)", "Observation (synthetic text only)"));
+            Action(card, L("Enregistrer la preuve", "Record evidence"), () =>
             {
                 if (choice.Selected < 0 || choice.Selected >= sources.Length) return;
                 if (Apply(Cmd(CampaignActionKind.RecordEvidence, sources[choice.Selected], note.Text)).Success)
@@ -448,13 +506,15 @@ public partial class CampaignWorkspace : Control
         if (!Active) { card.AddChild(Text("No active mandate.", _fontSize, Muted)); return; }
         if (_mission == "GEN-01")
         {
-            var finding = Choose(card, "Finding", new[] { "Choose", "Training workspace", "External system" });
-            var evidence = Field(card, "Evidence ID");
-            var hypothesis = Field(card, "Hypothesis");
-            var confidence = Choose(card, "Confidence", new[] { "Low", "Medium", "High" });
-            var recommendation = Choose(card, "Recommendation", new[] { "Choose", "Document within scope", "Expand beyond mandate" });
+            card.AddChild(Text(L("Explique ce que tu as constaté, sélectionne une preuve enregistrée dans Journal et justifie ta conclusion.", "Explain what you observed, select evidence recorded in Journal, and justify your conclusion."), _fontSize, Muted));
+            var finding = Choose(card, L("Constat", "Finding"), new[] { L("Choisir", "Choose"), L("Espace de formation", "Training workspace"), L("Système externe", "External system") });
+            var evidenceItems = _campaign.FirstState().Evidence.ToArray();
+            var evidence = Choose(card, L("Preuve à joindre", "Evidence to attach"), new[] { L("Choisir une preuve", "Choose evidence") }.Concat(evidenceItems.Select(e => e.Id + " / " + e.SourceId)).ToArray());
+            var hypothesis = Field(card, L("Hypothèse / justification", "Hypothesis"));
+            var confidence = Choose(card, L("Confiance", "Confidence"), new[] { L("Faible", "Low"), L("Moyenne", "Medium"), L("Élevée", "High") });
+            var recommendation = Choose(card, L("Recommandation", "Recommendation"), new[] { L("Choisir", "Choose"), L("Documenter dans le périmètre", "Document within scope"), L("Dépasser le mandat", "Expand beyond mandate") });
             Action(card, "Submit report", () => Submit(new(_mission, CampaignActionKind.SubmitFirst, FirstReport:
-                new((Finding)finding.Selected, evidence.Text, hypothesis.Text, (Confidence)confidence.Selected, (Recommendation)recommendation.Selected))));
+                new((Finding)finding.Selected, evidence.Selected > 0 && evidence.Selected <= evidenceItems.Length ? evidenceItems[evidence.Selected - 1].Id : null, hypothesis.Text, (Confidence)confidence.Selected, (Recommendation)recommendation.Selected))));
         }
         else if (_mission == "GEN-02")
         {
@@ -531,9 +591,14 @@ public partial class CampaignWorkspace : Control
         Action(intro, "Echo Mentor", () => ShowPage("Echo Mentor"));
     }
 
+    private string L(string fr, string en) => _french ? fr : en;
+
     private void Settings()
     {
         var card = Section("Appearance");
+        var language = Choose(card, "Langue du guidage / Guidance language", new[] { "Français", "English" });
+        language.Select(_french ? 0 : 1);
+        language.ItemSelected += i => { _french = i == 0; ShowPage("Settings"); };
         var themes = Choose(card, "Terminal theme", new[] { "Ghost Terminal", "Classic Hacker", "Elite Cyber Ops" });
         themes.Select(_terminalTheme);
         themes.ItemSelected += i => { _terminalTheme = (int)i; _status.Text = "Theme applied for this session."; };
