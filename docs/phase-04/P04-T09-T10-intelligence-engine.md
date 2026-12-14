@@ -1,0 +1,17 @@
+# P04-T09/T10 — GHOST Intelligence Engine v0.1
+2026-12-14 | Experimental source. No compiled/runtime acceptance.
+
+## Echo Mentor
+LearningEngine.Coach uses the selected mandate's availability, phase, difficulty and latest assessment category. Available mandates get preparation guidance; completed mandates get reflective feedback. Active Guided/Standard attempts receive general investigation coaching and category-level remediation after an unsuccessful report. Expert attempts receive no operational coaching. Locked mandates do not expose case content. Echo never supplies answer keys, exact artifact identifiers, event schedules, external targets or executable commands. It does not mutate the game.
+
+## Knowledge and Mission Director
+The controller derives a bounded practice record from accepted report actions and their actual assessments (including unsuccessful assessments). Invalid/rejected submissions are excluded. Each of five skill areas has submission count, passed count, best score and highest passed in-game difficulty. These are exercise performance indicators, not proof of cybersecurity mastery or certification. Replay counts as another practice report but does not award additional XP. The existing typed action journal reconstructs the learning record on checkpoint load; no new save fields or migration. The recommendation selects the active mandate first, otherwise the next unlocked incomplete mandate, or a completed mandate for review. Suggested difficulty is Guided for a new player, after Guided success or repeated failures on the last passed mandate, otherwise Standard. The player may override it; an active attempt is never modified. Replay retains original difficulty. No automatic generation or alteration of scenarios.
+
+## Integration
+Godot workspace adds Echo Mentor and Knowledge apps (15 tools total), Mission Director recommendation on the board, optional preselection of difficulty, and an Echo link in debrief. Console adds :knowledge, :recommend and mentor. Existing NPCs remain scripted through the deterministic narrative inbox. No dynamic NPC conversations or LLM calls.
+
+## Future AI gateway boundary (design only)
+Keep the rule-based mentor as the mandatory fallback. Any future local inference adapter receives only a minimal allowlisted, spoiler-free learning projection (phase, difficulty, rubric categories and permitted coaching topic); never full checkpoints, answer keys, filesystem paths, arbitrary user evidence, secrets or raw world state. Model output is advisory plain text, bounded and validated; it must not execute tools, commands, networking, scenario changes, scoring or permission changes. Expert-mode and locked-mandate guards precede inference. Separate opt-in and performance, safety, privacy and offline tests are required before implementing a provider. No provider contract or runtime is shipped by this change.
+
+## Verification
+16 additional written checks: initial state, recommendations, locked guard, read-only projections, valid/invalid assessment accounting, coaching, Expert suppression, user override, restore and replay practice accounting. Total 210 written C# checks (194 + 16); no .NET execution or native UI validation. Local container inspection found no dotnet, Godot or PowerShell executable. No hosted CI requested. Continue with local build, dependency compatibility, campaign playtest, desktop/mobile UI and isolation gates before further production features or exports. Main.tscn remains default; current exports target the spike. No merge or release.
