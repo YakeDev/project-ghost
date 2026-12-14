@@ -687,10 +687,10 @@ StorageCheck("SIGNAL First Contact tool selection", () =>
     SignalExperience.ToolsFor("GEN-01").Contains("Files") && !SignalExperience.ToolsFor("GEN-01").Contains("Network Atlas"));
 StorageCheck("SIGNAL Atlas tool selection", () =>
     SignalExperience.PrimaryTool("GEN-02") == "Network Atlas" &&
-    SignalExperience.ToolsFor("GEN-02").Contains("Event Viewer") && !SignalExperience.ToolsFor("GEN-02").Contains("Terminal"));
+    SignalExperience.ToolsFor("GEN-02").Contains("Event Viewer") && SignalExperience.ToolsFor("GEN-02").Contains("Terminal"));
 StorageCheck("SIGNAL investigation tool selection", () =>
     new[] { "GEN-03", "GEN-04", "GEN-05" }.All(id => SignalExperience.PrimaryTool(id) == "Files" &&
-        SignalExperience.ToolsFor(id).Contains("Report Desk") && !SignalExperience.ToolsFor(id).Contains("Terminal")));
+        SignalExperience.ToolsFor(id).Contains("Report Desk") && SignalExperience.ToolsFor(id).Contains("Terminal")));
 StorageCheck("SIGNAL tool catalog references existing apps", () =>
     new[] { "GEN-01", "GEN-02", "GEN-03", "GEN-04", "GEN-05" }.All(id =>
         SignalExperience.ToolsFor(id).Distinct().Count() == SignalExperience.ToolsFor(id).Count &&
@@ -747,6 +747,53 @@ StorageCheck("story projection reconstructs from same checkpoint", () =>
     CampaignCodec.TryDecode(CampaignCodec.Encode(onboarding), out var restoredStory) && restoredStory is not null &&
     SignalStory.Messages(onboarding).SequenceEqual(SignalStory.Messages(restoredStory)) &&
     SignalStory.Dossiers(onboarding).SequenceEqual(SignalStory.Dossiers(restoredStory)));
+
+
+var shellCampaign = new GenesisCampaign();
+StorageCheck("operations shell unavailable without active mandate", () =>
+    OperationsShell.Execute(shellCampaign, "GEN-01", "help").Status == TerminalStatus.PermissionDenied);
+StorageCheck("operations shell first contact identity and provenance", () =>
+    shellCampaign.Apply(new("GEN-01", CampaignActionKind.Accept, Difficulty.Guided)).Success &&
+    OperationsShell.Execute(shellCampaign, "GEN-01", "whoami").Output == "operator" &&
+    OperationsShell.Execute(shellCampaign, "GEN-01", "cat brief.txt").SourceId == "doc:brief" &&
+    shellCampaign.FirstState().ConsultedSources.Contains("doc:brief"));
+StorageCheck("operations shell refuses cross-mandate and compound inputs", () =>
+    !OperationsShell.Execute(shellCampaign, "GEN-02", "hosts").IsSuccess &&
+    !OperationsShell.Execute(shellCampaign, "GEN-01", "pwd; ls").IsSuccess &&
+    !OperationsShell.Execute(shellCampaign, "GEN-01", "pwd\nls").IsSuccess);
+StorageCheck("operations shell advances into Atlas through existing mandate rules", () =>
+    shellCampaign.Apply(new("GEN-01", CampaignActionKind.RecordEvidence, Target: "doc:brief", Note: "Synthetic observation.")).Success &&
+    shellCampaign.Apply(new("GEN-01", CampaignActionKind.SubmitFirst, FirstReport: Report("E01"))).Success &&
+    shellCampaign.Apply(new("GEN-02", CampaignActionKind.Accept, Difficulty.Standard)).Success);
+StorageCheck("operations shell inventories only authorized hosts", () =>
+    OperationsShell.Execute(shellCampaign, "GEN-02", "hosts").IsSuccess &&
+    !OperationsShell.Execute(shellCampaign, "GEN-02", "services private").IsSuccess &&
+    !OperationsShell.Execute(shellCampaign, "GEN-02", "observe private-service").IsSuccess);
+StorageCheck("operations shell records real virtual observation once per tick", () =>
+{
+    var service = shellCampaign.Inventory().SelectMany(h => shellCampaign.ServicesFor(h.Id)).First();
+    var before = shellCampaign.Checkpoint().Actions.Length;
+    return OperationsShell.Execute(shellCampaign, "GEN-02", "observe " + service.Id).IsSuccess &&
+        OperationsShell.Execute(shellCampaign, "GEN-02", "observe " + service.Id).IsSuccess &&
+        shellCampaign.Observations().Count == 1 && shellCampaign.Checkpoint().Actions.Length == before + 1;
+});
+StorageCheck("operations shell logical clock persists through checkpoint", () =>
+    OperationsShell.Execute(shellCampaign, "GEN-02", "advance").IsSuccess &&
+    OperationsShell.Execute(shellCampaign, "GEN-02", "clock").Output == "T0001" &&
+    CampaignCodec.TryDecode(CampaignCodec.Encode(shellCampaign), out var restoredShell) &&
+    restoredShell is not null && restoredShell.AtlasState().Tick == 1 &&
+    restoredShell.Observations().SequenceEqual(shellCampaign.Observations()));
+StorageCheck("operations shell inspection commands do not mutate journal", () =>
+{
+    var count = shellCampaign.Checkpoint().Actions.Length;
+    return OperationsShell.Execute(shellCampaign, "GEN-02", "events").IsSuccess &&
+        OperationsShell.Execute(shellCampaign, "GEN-02", "observations").IsSuccess &&
+        shellCampaign.Checkpoint().Actions.Length == count;
+});
+StorageCheck("operations shell refuses unsupported host commands", () =>
+    !OperationsShell.Execute(shellCampaign, "GEN-02", "curl example.com").IsSuccess &&
+    !OperationsShell.Execute(shellCampaign, "GEN-02", "observe 192.0.2.20").IsSuccess &&
+    !OperationsShell.Execute(shellCampaign, "GEN-02", new string('x', 257)).IsSuccess);
 
 Console.WriteLine($"{checks - failures}/{checks} checks passed.");
 return failures == 0 ? 0 : 1;
