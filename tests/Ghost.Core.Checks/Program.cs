@@ -170,5 +170,58 @@ StorageCheck("standard can request hint", () =>
     return standard.Accept(Difficulty.Standard).IsSuccess && standard.RequestHint() is not null;
 });
 
+
+var timeline = new MissionTimeline();
+StorageCheck("timeline starts at tick zero", () => timeline.Events().Count == 0);
+StorageCheck("accept creates first event", () => timeline.Accept(Difficulty.Standard).IsSuccess &&
+    timeline.Events().Single() is { Tick: 1, Attempt: 1, Kind: MissionActionKind.Accept });
+StorageCheck("refused command does not advance clock", () =>
+    !timeline.Execute("unknown").IsSuccess && timeline.Events().Count == 1);
+StorageCheck("read creates second event", () => timeline.Execute("cat brief.txt").IsSuccess &&
+    timeline.Events().Last() is { Tick: 2, Kind: MissionActionKind.Inspect });
+StorageCheck("duplicate read does not advance clock", () =>
+    timeline.InspectDocument("brief.txt").IsSuccess && timeline.Events().Count == 2);
+StorageCheck("evidence creates third event", () => timeline.RecordEvidence("doc:brief", "Synthetic observation.").IsSuccess &&
+    timeline.Events().Last().Tick == 3);
+StorageCheck("failed assessment is recorded", () => timeline.Submit(Report("E99")).IsSuccess &&
+    timeline.Snapshot().Assessment is { Passed: false } && timeline.Events().Last().Tick == 4);
+StorageCheck("checkpoint round trip", () =>
+{
+    var data = CheckpointCodec.Encode(timeline);
+    return CheckpointCodec.TryDecode(data, out var restored) && restored is not null &&
+        restored.Events().SequenceEqual(timeline.Events()) &&
+        restored.Snapshot().Evidence.SequenceEqual(timeline.Snapshot().Evidence) &&
+        restored.Snapshot().Assessment == timeline.Snapshot().Assessment &&
+        restored.Snapshot().Revision == timeline.Snapshot().Revision;
+});
+StorageCheck("incompatible version rejected", () =>
+    !MissionTimeline.TryRestore(timeline.Checkpoint() with { Version = 999 }, out _));
+StorageCheck("foreign scenario rejected", () =>
+    !MissionTimeline.TryRestore(timeline.Checkpoint() with { ScenarioId = "unknown" }, out _));
+StorageCheck("forged action sequence rejected", () =>
+    !MissionTimeline.TryRestore(timeline.Checkpoint() with
+    { Actions = new[] { new MissionAction(MissionActionKind.RecordEvidence, SourceId: "doc:brief", Observation: "test") } }, out _));
+StorageCheck("unknown action rejected", () =>
+    !MissionTimeline.TryRestore(timeline.Checkpoint() with
+    { Actions = new[] { new MissionAction((MissionActionKind)999) } }, out _));
+StorageCheck("invalid JSON rejected", () =>
+    !CheckpointCodec.TryDecode(new byte[] { 123, 125, 125 }, out _));
+StorageCheck("oversize checkpoint rejected", () =>
+    !CheckpointCodec.TryDecode(new byte[CheckpointCodec.MaxBytes + 1], out _));
+StorageCheck("replay history restored with XP", () =>
+{
+    if (!timeline.Submit(Report("E01")).IsSuccess || !timeline.Replay().IsSuccess) return false;
+    return CheckpointCodec.TryDecode(CheckpointCodec.Encode(timeline), out var restored) &&
+        restored is not null && restored.Snapshot() is
+        { Phase: MissionPhase.Active, Attempt: 2, Experience: 100, BestScore: 100 } &&
+        restored.Snapshot().Evidence.Count == 0 && restored.Events().SequenceEqual(timeline.Events());
+});
+StorageCheck("checkpoint copy cannot modify live journal", () =>
+{
+    var checkpoint = timeline.Checkpoint();
+    checkpoint.Actions[0] = new(MissionActionKind.Replay);
+    return timeline.Checkpoint().Actions[0].Kind == MissionActionKind.Accept;
+});
+
 Console.WriteLine($"{checks - failures}/{checks} checks passed.");
 return failures == 0 ? 0 : 1;
