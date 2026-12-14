@@ -454,5 +454,62 @@ StorageCheck("GOE terminal provenance survives checkpoint", () =>
     CampaignCodec.TryDecode(CampaignCodec.Encode(graphicalCampaign), out var loaded) &&
     loaded is not null && loaded.FirstState().ConsultedSources.Contains("doc:brief"));
 
+
+var narrativeCampaign = new GenesisCampaign();
+StorageCheck("narrative begins with one unread message", () => narrativeCampaign.Inbox().Count == 1 &&
+    narrativeCampaign.Inbox().Single() is { Id: "GEN-01-brief", Read: false });
+StorageCheck("narrative initial profile", () => narrativeCampaign.Profile() is
+    { Rank: "Recruit", Experience: 0, CompletedMandates: 0 });
+StorageCheck("narrative locked message refused", () =>
+    !narrativeCampaign.Apply(new("GEN-02", CampaignActionKind.ReadMessage, Target: "GEN-02-brief")).Success);
+StorageCheck("narrative wrong message scope refused", () =>
+    !narrativeCampaign.Apply(new("GEN-02", CampaignActionKind.ReadMessage, Target: "GEN-01-brief")).Success);
+StorageCheck("narrative receipt recorded", () =>
+    narrativeCampaign.Apply(new("GEN-01", CampaignActionKind.ReadMessage, Target: "GEN-01-brief")).Success &&
+    narrativeCampaign.Inbox().Single().Read);
+StorageCheck("narrative duplicate receipt refused", () =>
+    !narrativeCampaign.Apply(new("GEN-01", CampaignActionKind.ReadMessage, Target: "GEN-01-brief")).Success);
+StorageCheck("narrative early choice refused", () => narrativeCampaign.FollowUpChoices().Count == 0 &&
+    !narrativeCampaign.Apply(new("GEN-05", CampaignActionKind.NarrativeDecision, Target: "reliability")).Success);
+StorageCheck("narrative progression unlocks messages", () =>
+    narrativeCampaign.Apply(new("GEN-01", CampaignActionKind.Accept, Difficulty.Standard)).Success &&
+    narrativeCampaign.Apply(new("GEN-01", CampaignActionKind.ReadDocument, Target: "brief.txt")).Success &&
+    narrativeCampaign.Apply(new("GEN-01", CampaignActionKind.RecordEvidence, Target: "doc:brief", Note: "Synthetic observation.")).Success &&
+    narrativeCampaign.Apply(new("GEN-01", CampaignActionKind.SubmitFirst, FirstReport: Report("E01"))).Success &&
+    narrativeCampaign.Inbox().Any(m => m.Id == "GEN-02-brief") &&
+    narrativeCampaign.Profile().CompletedMandates == 1);
+StorageCheck("narrative completed campaign options", () => campaign.Inbox().Count == 11 &&
+    campaign.FollowUpChoices().Count == 2 && campaign.Profile().CompletedMandates == 5);
+StorageCheck("narrative unsupported choice refused", () =>
+    !Act("GEN-05", CampaignActionKind.NarrativeDecision, "unknown").Success);
+StorageCheck("narrative active replay hides choice", () => Act("GEN-02", CampaignActionKind.Replay).Success &&
+    campaign.FollowUpChoices().Count == 0 && !Act("GEN-05", CampaignActionKind.NarrativeDecision, "reliability").Success);
+StorageCheck("Atlas restart preserves earned XP and clears observations", () =>
+    Act("GEN-02", CampaignActionKind.Advance).Success &&
+    Act("GEN-02", CampaignActionKind.ObserveService, "documents").Success &&
+    Act("GEN-02", CampaignActionKind.Restart).Success &&
+    campaign.AtlasState() is { Tick: 0, Experience: 100, Phase: MissionPhase.Active } &&
+    campaign.Observations().Count == 0 && campaign.Events().Count == 0);
+StorageCheck("Atlas restart survives checkpoint", () =>
+    CampaignCodec.TryDecode(CampaignCodec.Encode(campaign), out var loaded) &&
+    loaded is not null && loaded.AtlasState().Tick == 0 && loaded.Experience == 500 &&
+    loaded.Observations().Count == 0);
+StorageCheck("Atlas replay can complete after restart", () =>
+    Act("GEN-02", CampaignActionKind.ObserveService, "documents").Success &&
+    Act("GEN-02", CampaignActionKind.Advance).Success && Act("GEN-02", CampaignActionKind.Advance).Success &&
+    Act("GEN-02", CampaignActionKind.ObserveService, "documents").Success &&
+    campaign.Apply(new("GEN-02", CampaignActionKind.SubmitAtlas,
+        AtlasReport: new("OBS-001", "OBS-002", "LOG-001", ServiceState.Degraded, "Synthetic report."))).Success &&
+    campaign.FollowUpChoices().Count == 2 && campaign.Experience == 500);
+StorageCheck("narrative choice recorded once without bonus XP", () =>
+    Act("GEN-05", CampaignActionKind.NarrativeDecision, "reliability").Success &&
+    campaign.Profile().FollowUpPriority == "reliability" &&
+    campaign.FollowUpChoices().Count == 0 && campaign.Inbox().Count == 12 &&
+    !Act("GEN-05", CampaignActionKind.NarrativeDecision, "documentation").Success && campaign.Experience == 500);
+StorageCheck("narrative receipts and choice survive checkpoint", () =>
+    Act("GEN-01", CampaignActionKind.ReadMessage, "GEN-01-brief").Success &&
+    CampaignCodec.TryDecode(CampaignCodec.Encode(campaign), out var loaded) && loaded is not null &&
+    loaded.Inbox().SequenceEqual(campaign.Inbox()) && loaded.Profile() == campaign.Profile());
+
 Console.WriteLine($"{checks - failures}/{checks} checks passed.");
 return failures == 0 ? 0 : 1;
