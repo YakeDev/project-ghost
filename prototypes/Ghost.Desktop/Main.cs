@@ -6,7 +6,7 @@ namespace Ghost.Desktop;
 public partial class Main : Control
 {
     private readonly VirtualTerminal _terminal = new();
-    private readonly SessionStore _store = new();
+    private SessionStore _store = null!;
     private readonly List<string> _commands = new();
     private readonly Queue<string> _lines = new();
     private RichTextLabel _output = null!;
@@ -124,6 +124,7 @@ public partial class Main : Control
         _save.Pressed += () => Save(explicitRequest: true);
         tabs.TabChanged += index => { if (index == 0) _input.GrabFocus(); };
 
+        _store = new SessionStore(ProjectSettings.GlobalizePath("user://ghost-spike-v1.json"));
         var loaded = _store.Load();
         Append("GHOST // virtual session\nType help to inspect supported commands.");
         foreach (var command in loaded.Snapshot.Commands)
