@@ -85,6 +85,23 @@ public sealed class GenesisCampaign
         return result;
     }
 
+    // The terminal preview validates input without mutating the campaign.
+    // A successful document read is then committed through the same typed action as the file explorer.
+    public TerminalResult ExecuteFirstTerminal(string? input)
+    {
+        if (_first.Snapshot().Phase != MissionPhase.Active)
+            return new(TerminalStatus.PermissionDenied, "Accept the mandate first.");
+        var preview = new VirtualTerminal().Execute(input);
+        if (!preview.IsSuccess || preview.SourceId is null) return preview;
+        var document = preview.SourceId switch
+        {
+            "doc:brief" => "brief.txt", "doc:notes" => "notes.txt", _ => null
+        };
+        if (document is null) return new(TerminalStatus.NotFound, "Virtual document unavailable.");
+        var result = Apply(new("GEN-01", CampaignActionKind.ReadDocument, Target: document));
+        return result.Success ? preview : new(TerminalStatus.PermissionDenied, result.Message);
+    }
+
     private CampaignResult ApplyFirst(CampaignAction a) => a.Kind switch
     {
         CampaignActionKind.Accept => From(_first.Accept(a.Difficulty!.Value)),
