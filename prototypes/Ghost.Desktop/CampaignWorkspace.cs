@@ -376,7 +376,8 @@ public partial class CampaignWorkspace : Control
         if (ActiveAtlas)
             Action(card, "Restart Atlas attempt", () => Confirm("Restart the active Atlas attempt and clear its observations?", () =>
             {
-                if (Apply(Cmd(CampaignActionKind.Restart)).Success) ClearDrafts(_mission);
+                if (Apply(Cmd(CampaignActionKind.Restart)).Success)
+                { ClearDrafts(_mission); _terminalDraft = ""; _transcript.Clear(); _history.Clear(); _historyIndex = 0; }
                 ShowPage("Workspace");
             }));
         Action(card, "Echo Mentor", () => ShowPage("Echo Mentor"));
@@ -646,8 +647,23 @@ public partial class CampaignWorkspace : Control
         }
     }
 
-    private OptionButton ChooseReference(Container parent, string label, string[] labels) =>
-        Choose(parent, label, new[] { L("Choisir une référence", "Choose a reference") }.Concat(labels).ToArray());
+    private OptionButton ChooseReference(Container parent, string label, string[] labels)
+    {
+        parent.AddChild(Text(label, _fontSize, Ink));
+        var choice = new OptionButton { CustomMinimumSize = new Vector2(0, 44) };
+        choice.AddItem(L("Choisir une référence", "Choose a reference"));
+        foreach (var item in labels) choice.AddItem(item);
+        var key = $"{_mission}/{_view}/reference/{label}";
+        string Id(string value) => value.Split(" / ", 2, StringSplitOptions.None)[0];
+        if (_draftFields.TryGetValue(key, out var previous))
+        {
+            var index = Array.FindIndex(labels, item => Id(item) == previous);
+            if (index >= 0) choice.Select(index + 1);
+        }
+        choice.ItemSelected += index => _draftFields[key] = index > 0 && index <= labels.Length ? Id(labels[(int)index - 1]) : "";
+        parent.AddChild(choice);
+        return choice;
+    }
 
     private static string? ReferenceAt(OptionButton choice, string[] ids) =>
         choice.Selected > 0 && choice.Selected <= ids.Length ? ids[choice.Selected - 1] : null;
