@@ -516,8 +516,8 @@ StorageCheck("narrative receipts and choice survive checkpoint", () =>
 var desktopNavigation = new WorkspaceNavigation();
 StorageCheck("desktop initially shows mission board", () => desktopNavigation.Active == "Mission Board" &&
     desktopNavigation.Snapshot().OpenApps.SequenceEqual(new[] { "Mission Board" }));
-StorageCheck("desktop app catalog has unique identities", () => WorkspaceNavigation.Apps.Count == 13 &&
-    WorkspaceNavigation.Apps.Select(a => a.Name).Distinct(StringComparer.Ordinal).Count() == 13);
+StorageCheck("desktop app catalog has unique identities", () => WorkspaceNavigation.Apps.Count == 15 &&
+    WorkspaceNavigation.Apps.Select(a => a.Name).Distinct(StringComparer.Ordinal).Count() == 15);
 StorageCheck("desktop rejects unknown apps", () => !desktopNavigation.Open("unknown") && desktopNavigation.Active == "Mission Board");
 StorageCheck("desktop opens application", () => desktopNavigation.Open("Terminal") && desktopNavigation.Active == "Terminal" &&
     desktopNavigation.Snapshot().OpenApps.Count == 2);
@@ -544,6 +544,61 @@ StorageCheck("desktop reset clears apps and preserves layout preference", () =>
     return desktopNavigation.Active == "Mission Board" &&
         desktopNavigation.Snapshot().OpenApps.Count == 1 && desktopNavigation.Preference == LayoutPreference.Compact;
 });
+
+
+var learning = new GenesisCampaign();
+StorageCheck("knowledge starts unassessed", () => learning.Knowledge().Count == 5 &&
+    learning.Knowledge().All(k => k.Submissions == 0 && k.HighestPassedDifficulty is null));
+StorageCheck("director recommends first unlocked mandate", () =>
+    learning.RecommendedMission() is { MissionId: "GEN-01", SuggestedDifficulty: Difficulty.Guided });
+StorageCheck("mentor does not reveal locked mandate", () =>
+    learning.Mentor("GEN-05").Title == "Mandate unavailable");
+StorageCheck("mentor requests do not mutate history", () =>
+{
+    var count = learning.Checkpoint().Actions.Length;
+    _ = learning.Mentor("GEN-01"); _ = learning.Knowledge(); _ = learning.RecommendedMission();
+    return learning.Checkpoint().Actions.Length == count && learning.Experience == 0;
+});
+StorageCheck("director respects active difficulty", () =>
+    learning.Apply(new("GEN-01", CampaignActionKind.Accept, Difficulty.Standard)).Success &&
+    learning.RecommendedMission() is { MissionId: "GEN-01", SuggestedDifficulty: null } &&
+    learning.FirstState().Difficulty == Difficulty.Standard);
+StorageCheck("invalid report is not a practice result", () =>
+    !learning.Apply(new("GEN-01", CampaignActionKind.SubmitFirst)).Success &&
+    learning.Knowledge()[0].Submissions == 0);
+StorageCheck("failed assessment recorded without mastery", () =>
+    learning.Apply(new("GEN-01", CampaignActionKind.SubmitFirst, FirstReport: Report("E99"))).Success &&
+    learning.Knowledge()[0] is { Submissions: 1, Passed: 0, HighestPassedDifficulty: null });
+StorageCheck("mentor provides objective-category feedback", () =>
+    learning.Mentor("GEN-01").Title == "Review the objective" &&
+    learning.Mentor("GEN-01").NextTool == "Workspace");
+StorageCheck("second unsuccessful submission recorded", () =>
+    learning.Apply(new("GEN-01", CampaignActionKind.SubmitFirst, FirstReport: Report("E99"))).Success &&
+    learning.Knowledge()[0].Submissions == 2);
+StorageCheck("successful report updates knowledge", () =>
+    learning.Apply(new("GEN-01", CampaignActionKind.ReadDocument, Target: "brief.txt")).Success &&
+    learning.Apply(new("GEN-01", CampaignActionKind.RecordEvidence, Target: "doc:brief", Note: "Synthetic observation.")).Success &&
+    learning.Apply(new("GEN-01", CampaignActionKind.SubmitFirst, FirstReport: Report("E01"))).Success &&
+    learning.Knowledge()[0] is { Submissions: 3, Passed: 1, BestScore: 100, HighestPassedDifficulty: Difficulty.Standard });
+StorageCheck("director suggests more scaffolding after repeated failures", () =>
+    learning.RecommendedMission() is { MissionId: "GEN-02", SuggestedDifficulty: Difficulty.Guided } &&
+    learning.Experience == 100);
+StorageCheck("mentor supports post-mission reflection", () =>
+    learning.Mentor("GEN-01").NextTool == "Debrief");
+StorageCheck("player can override difficulty suggestion", () =>
+    learning.Apply(new("GEN-02", CampaignActionKind.Accept, Difficulty.Expert)).Success &&
+    learning.AtlasState().Difficulty == Difficulty.Expert);
+StorageCheck("expert operational coaching disabled", () =>
+    learning.Mentor("GEN-02") is { Title: "Expert mode", NextTool: null } &&
+    learning.Hint("GEN-02") is null);
+StorageCheck("practice projections restored deterministically", () =>
+    CampaignCodec.TryDecode(CampaignCodec.Encode(learning), out var restored) && restored is not null &&
+    restored.Knowledge().SequenceEqual(learning.Knowledge()) &&
+    restored.RecommendedMission() == learning.RecommendedMission() &&
+    restored.Mentor("GEN-02") == learning.Mentor("GEN-02"));
+StorageCheck("completed campaign keeps practice record distinct from XP", () =>
+    campaign.Knowledge().All(k => k.Passed >= 1) &&
+    campaign.Knowledge().Sum(k => k.Passed) > 5 && campaign.Experience == 500);
 
 Console.WriteLine($"{checks - failures}/{checks} checks passed.");
 return failures == 0 ? 0 : 1;
