@@ -674,5 +674,39 @@ StorageCheck("onboarding expert has no detailed steps", () =>
     onboarding.Apply(new("GEN-02", CampaignActionKind.Accept, Difficulty.Expert)).Success &&
     MissionOnboarding.Build(onboarding, "GEN-02") is { Detailed: false, Next: null });
 
+
+StorageCheck("SIGNAL headquarters and operational stages", () =>
+    SignalExperience.StageFor("Mission Board") == SignalStage.Headquarters &&
+    SignalExperience.StageFor("Workspace") == SignalStage.Operations &&
+    SignalExperience.StageFor("Debrief") == SignalStage.Operations);
+StorageCheck("SIGNAL tools remain in workstation", () =>
+    new[] { "Terminal", "Files", "Network Atlas", "Event Viewer", "Evidence Journal", "Report Desk", "Echo Mentor", "Inbox" }
+        .All(v => SignalExperience.StageFor(v) == SignalStage.Workstation));
+StorageCheck("SIGNAL First Contact tool selection", () =>
+    SignalExperience.PrimaryTool("GEN-01") == "Terminal" &&
+    SignalExperience.ToolsFor("GEN-01").Contains("Files") && !SignalExperience.ToolsFor("GEN-01").Contains("Network Atlas"));
+StorageCheck("SIGNAL Atlas tool selection", () =>
+    SignalExperience.PrimaryTool("GEN-02") == "Network Atlas" &&
+    SignalExperience.ToolsFor("GEN-02").Contains("Event Viewer") && !SignalExperience.ToolsFor("GEN-02").Contains("Terminal"));
+StorageCheck("SIGNAL investigation tool selection", () =>
+    new[] { "GEN-03", "GEN-04", "GEN-05" }.All(id => SignalExperience.PrimaryTool(id) == "Files" &&
+        SignalExperience.ToolsFor(id).Contains("Report Desk") && !SignalExperience.ToolsFor(id).Contains("Terminal")));
+StorageCheck("SIGNAL tool catalog references existing apps", () =>
+    new[] { "GEN-01", "GEN-02", "GEN-03", "GEN-04", "GEN-05" }.All(id =>
+        SignalExperience.ToolsFor(id).Distinct().Count() == SignalExperience.ToolsFor(id).Count &&
+        SignalExperience.ToolsFor(id).All(v => WorkspaceNavigation.Apps.Any(a => a.Name == v))));
+StorageCheck("SIGNAL all mission transmissions bilingual", () =>
+    new[] { "GEN-01", "GEN-02", "GEN-03", "GEN-04", "GEN-05" }.All(id =>
+        SignalExperience.Hook(id, true) != SignalExperience.Hook(id, false) &&
+        SignalExperience.Transmission(id, true).Length > 0 &&
+        SignalExperience.Transmission(id, true) != SignalExperience.Transmission(id, false)));
+StorageCheck("SIGNAL presentation does not mutate campaign", () =>
+{
+    var count = onboarding.Checkpoint().Actions.Length;
+    _ = SignalExperience.ToolsFor("GEN-01");
+    _ = SignalExperience.Transmission("GEN-01", true);
+    return onboarding.Checkpoint().Actions.Length == count;
+});
+
 Console.WriteLine($"{checks - failures}/{checks} checks passed.");
 return failures == 0 ? 0 : 1;
