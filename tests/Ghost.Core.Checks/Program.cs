@@ -223,5 +223,33 @@ StorageCheck("checkpoint copy cannot modify live journal", () =>
     return timeline.Checkpoint().Actions[0].Kind == MissionActionKind.Accept;
 });
 
+
+var genesisSandbox = Path.Combine(Path.GetTempPath(), "ghost-genesis-" + Guid.NewGuid().ToString("N"));
+Directory.CreateDirectory(genesisSandbox);
+try
+{
+    var store = new Ghost.ConsolePrototype.GenesisStore(genesisSandbox);
+    var checkpointFile = Path.Combine(genesisSandbox, "genesis-v1.json");
+    var firstTimeline = new MissionTimeline();
+    firstTimeline.Accept(Difficulty.Standard);
+    StorageCheck("new genesis store has no checkpoint", () => !store.TryLoad(out _, out _));
+    StorageCheck("genesis disk round trip", () => store.TrySave(firstTimeline, out _) &&
+        store.TryLoad(out var loaded, out _) && loaded is not null &&
+        loaded.Events().SequenceEqual(firstTimeline.Events()));
+    firstTimeline.InspectDocument("brief.txt");
+    StorageCheck("genesis backup after primary corruption", () =>
+    {
+        if (!store.TrySave(firstTimeline, out _)) return false;
+        File.WriteAllText(checkpointFile, "invalid");
+        return store.TryLoad(out var loaded, out _) && loaded is not null && loaded.Events().Count == 1;
+    });
+    StorageCheck("genesis invalid primary and backup refused", () =>
+    {
+        File.WriteAllText(checkpointFile + ".bak", "invalid");
+        return !store.TryLoad(out var loaded, out _) && loaded is null;
+    });
+}
+finally { Directory.Delete(genesisSandbox, recursive: true); }
+
 Console.WriteLine($"{checks - failures}/{checks} checks passed.");
 return failures == 0 ? 0 : 1;
