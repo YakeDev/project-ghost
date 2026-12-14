@@ -434,5 +434,25 @@ try
 }
 finally { Directory.Delete(campaignSandbox, recursive: true); }
 
+
+var graphicalCampaign = new GenesisCampaign();
+StorageCheck("GOE terminal requires active mandate", () => !graphicalCampaign.ExecuteFirstTerminal("pwd").IsSuccess);
+StorageCheck("GOE terminal activation", () =>
+    graphicalCampaign.Apply(new("GEN-01", CampaignActionKind.Accept, Difficulty.Standard)).Success &&
+    graphicalCampaign.ExecuteFirstTerminal("pwd").IsSuccess);
+StorageCheck("GOE invalid terminal input is not journaled", () =>
+{
+    var count = graphicalCampaign.Checkpoint().Actions.Length;
+    return !graphicalCampaign.ExecuteFirstTerminal("unknown").IsSuccess &&
+        graphicalCampaign.Checkpoint().Actions.Length == count;
+});
+StorageCheck("GOE successful document read committed", () =>
+    graphicalCampaign.ExecuteFirstTerminal("cat /home/operator/brief.txt").IsSuccess &&
+    graphicalCampaign.FirstState().ConsultedSources.Contains("doc:brief") &&
+    graphicalCampaign.Checkpoint().Actions.Last() is { Kind: CampaignActionKind.ReadDocument, Target: "brief.txt" });
+StorageCheck("GOE terminal provenance survives checkpoint", () =>
+    CampaignCodec.TryDecode(CampaignCodec.Encode(graphicalCampaign), out var loaded) &&
+    loaded is not null && loaded.FirstState().ConsultedSources.Contains("doc:brief"));
+
 Console.WriteLine($"{checks - failures}/{checks} checks passed.");
 return failures == 0 ? 0 : 1;
