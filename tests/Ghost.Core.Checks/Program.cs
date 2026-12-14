@@ -285,5 +285,72 @@ StorageCheck("outside mandate not inspectable", () => world.InspectHost("private
 StorageCheck("service state projected", () => world.ServicesFor("monitor").Single().State == ServiceState.Degraded);
 StorageCheck("session directory independent", () => new WorldTerminal(world).WorkingDirectory == "/home/operator");
 
+
+var dynamicWorld = new DynamicWorldSession();
+var duplicateWorld = new DynamicWorldSession();
+StorageCheck("dynamic scenario initial clock", () => dynamicWorld.Tick == 0 && dynamicWorld.Events().Count == 0);
+StorageCheck("scenario catalog includes Atlas", () => WorldScenarioCatalog.Available().Any(s => s.Id == "GEN-02"));
+StorageCheck("paused world clock remains stable", () =>
+{
+    dynamicWorld.Pause();
+    return !dynamicWorld.Advance() && dynamicWorld.Tick == 0;
+});
+StorageCheck("resume world clock", () =>
+{
+    dynamicWorld.Resume();
+    return dynamicWorld.Advance() && dynamicWorld.Tick == 1;
+});
+StorageCheck("no transition before schedule", () => dynamicWorld.Events().Count == 0);
+StorageCheck("initial observation", () => dynamicWorld.ObserveService("documents") is { Tick: 1 });
+StorageCheck("duplicate observation stable", () => dynamicWorld.ObserveService("documents")?.Id ==
+    dynamicWorld.Observations().Single().Id);
+StorageCheck("scheduled transition", () => dynamicWorld.Advance() &&
+    dynamicWorld.ServicesFor("archive").Single().State == ServiceState.Degraded);
+StorageCheck("transition emits event", () => dynamicWorld.Events().Single() is
+    { Tick: 2, Previous: ServiceState.Available, Current: ServiceState.Degraded });
+StorageCheck("previous observation immutable", () => dynamicWorld.Observations().Single().Service.State == ServiceState.Available);
+StorageCheck("new observation captures current state", () => dynamicWorld.ObserveService("documents") is
+    { Tick: 2, Service.State: ServiceState.Degraded });
+StorageCheck("restricted service not observed", () => dynamicWorld.ObserveService("private-service") is null &&
+    dynamicWorld.ServicesFor("private").Count == 0);
+StorageCheck("world snapshots independent", () => duplicateWorld.Tick == 0 &&
+    duplicateWorld.ServicesFor("archive").Single().State == ServiceState.Available);
+StorageCheck("deterministic schedule", () =>
+{
+    duplicateWorld.Advance(); duplicateWorld.Advance();
+    return dynamicWorld.Events().SequenceEqual(duplicateWorld.Events());
+});
+StorageCheck("bounded logical duration", () =>
+{
+    for (var i = 0; i < 20; i++) dynamicWorld.Advance();
+    return dynamicWorld.Tick == dynamicWorld.Scenario.DurationTicks && !dynamicWorld.Advance();
+});
+var atlasMission = new NetworkAtlasSession();
+StorageCheck("Atlas locked before acceptance", () => !atlasMission.Advance() &&
+    atlasMission.Inventory().Count == 0 && atlasMission.ObserveService("documents") is null);
+StorageCheck("Atlas accept", () => atlasMission.Accept(Difficulty.Standard).IsSuccess &&
+    atlasMission.Inventory().Count == 3);
+StorageCheck("Atlas duplicate acceptance refused", () => !atlasMission.Accept(Difficulty.Standard).IsSuccess);
+StorageCheck("Atlas invalid references not rewarded", () =>
+    atlasMission.Submit(new("OBS-999", "OBS-998", "LOG-999", ServiceState.Available, "Synthetic note.")).IsSuccess &&
+    atlasMission.Snapshot().Assessment is { Passed: false } && atlasMission.Snapshot().Experience == 0);
+var atlasFirst = atlasMission.ObserveService("documents");
+atlasMission.Advance(); atlasMission.Advance();
+var atlasSecond = atlasMission.ObserveService("documents");
+var atlasEvent = atlasMission.Events().FirstOrDefault();
+StorageCheck("Atlas valid evidence correlation", () => atlasFirst is not null && atlasSecond is not null && atlasEvent is not null &&
+    atlasMission.Submit(new(atlasFirst.Id, atlasSecond.Id, atlasEvent.Id, atlasSecond.Service.State, "Synthetic report.")).IsSuccess &&
+    atlasMission.Snapshot().Assessment is { Passed: true, Score: 100 });
+StorageCheck("completed Atlas freezes world", () => !atlasMission.Advance() &&
+    atlasMission.ObserveService("documents") is null);
+StorageCheck("Atlas replay preserves XP", () => atlasMission.Replay().IsSuccess &&
+    atlasMission.Snapshot() is { Tick: 0, Experience: 100, Phase: MissionPhase.Active } &&
+    atlasMission.Observations().Count == 0 && atlasMission.Events().Count == 0);
+StorageCheck("Atlas expert hint blocked", () =>
+{
+    var expertAtlas = new NetworkAtlasSession();
+    return expertAtlas.Accept(Difficulty.Expert).IsSuccess && expertAtlas.RequestHint() is null;
+});
+
 Console.WriteLine($"{checks - failures}/{checks} checks passed.");
 return failures == 0 ? 0 : 1;
