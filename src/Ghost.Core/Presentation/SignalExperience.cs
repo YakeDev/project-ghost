@@ -29,8 +29,8 @@ public static class SignalExperience
 
     public static string Transmission(string missionId, bool french) => (missionId, french) switch
     {
-        ("GEN-01", true) => "ECHO — Bienvenue, opérateur. Je dois savoir si tu peux distinguer un fait observé d'une supposition. Tu as un poste isolé et des documents autorisés. Ton rapport déterminera si nous pouvons te confier le dossier réseau.",
-        ("GEN-01", false) => "ECHO — Welcome, operator. I need to know whether you can distinguish evidence from assumption. You have an isolated workstation and authorized records. Your report determines access to the network mandate.",
+        ("GEN-01", true) => "ECHO — Bienvenue, opérateur.\n\nIl y a quelques jours, l’un de nos analystes a découvert une anomalie dans les systèmes d’une organisation partenaire.\n\nPeu après, certaines informations ont cessé d’être accessibles.\n\nNous ignorons encore s’il s’agit d’un incident technique ou de quelque chose de beaucoup plus important.\n\nAvant de te donner accès au dossier, nous devons évaluer tes capacités.\n\nÀ partir de maintenant, observe tout. Ne suppose rien.",
+        ("GEN-01", false) => "ECHO — Welcome, operator.\n\nA few days ago, one of our analysts discovered an anomaly in a partner organization’s systems.\n\nShortly afterwards, some information became inaccessible.\n\nWe still do not know whether this is a technical incident or something much more significant.\n\nBefore granting you access to the case, we must assess your capabilities.\n\nFrom now on, observe everything. Assume nothing.",
         ("GEN-02", true) => "MIRA — L'équipe de Kivu Systems a remarqué une variation de service. Observe les ressources autorisées dans le temps. Nous avons besoin de faits, pas d'une accusation prématurée.",
         ("GEN-02", false) => "MIRA — Kivu Systems has noticed a service change. Observe the authorized resources over time. We need facts, not a premature accusation.",
         ("GEN-03", true) => "SAM — Les documents ne racontent pas tous la même histoire. Compare les traces disponibles et établis une chronologie défendable avant de transmettre ta conclusion.",
