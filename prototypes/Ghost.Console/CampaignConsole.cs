@@ -16,9 +16,37 @@ internal static class CampaignConsole
             Console.WriteLine($"\nCAMPAIGN | {campaign.Experience} XP");
             foreach (var m in campaign.Missions())
                 Console.WriteLine($"{m.Mandate.Id} | {m.Mandate.Title} | {(m.Unlocked ? m.Phase.ToString() : "Locked")} | {m.Experience} XP");
-            Console.WriteLine("Enter mission ID, :save, :load or :exit");
+            Console.WriteLine("Enter mission ID, :inbox, :profile, :followup, :save, :load or :exit");
             var input = Console.ReadLine();
             if (input is null or ":exit") return;
+            if (input == ":inbox")
+            {
+                foreach (var message in campaign.Inbox())
+                    Console.WriteLine($"{message.Id} | {(message.Read ? "Read" : "New")} | {message.Sender} | {message.Subject}");
+                var messageId = Ask("Message ID (blank to return)");
+                var selectedMessage = campaign.Inbox().FirstOrDefault(m => m.Id == messageId);
+                if (selectedMessage is not null)
+                {
+                    Console.WriteLine(selectedMessage.Body);
+                    if (!selectedMessage.Read) Print(campaign.Apply(new(selectedMessage.Id[..6], CampaignActionKind.ReadMessage, Target: selectedMessage.Id)));
+                }
+                continue;
+            }
+            if (input == ":profile")
+            {
+                var profile = campaign.Profile();
+                Console.WriteLine($"{profile.Rank} | {profile.Experience} XP | {profile.CompletedMandates}/{profile.TotalMandates} | {profile.AuthorizationTier}");
+                Console.WriteLine("Follow-up: " + (profile.FollowUpPriority ?? "Not selected"));
+                continue;
+            }
+            if (input == ":followup")
+            {
+                foreach (var choice in campaign.FollowUpChoices()) Console.WriteLine($"{choice.Id} | {choice.Label}");
+                var priority = Ask("Priority ID (blank to return)");
+                if (!string.IsNullOrWhiteSpace(priority) && Ask("Confirm choice? (y/N)") == "y")
+                    Print(campaign.Apply(new("GEN-05", CampaignActionKind.NarrativeDecision, Target: priority)));
+                continue;
+            }
             if (input == ":save")
             {
                 Console.Write("Replace campaign checkpoint? (y/N): ");
@@ -55,7 +83,7 @@ internal static class CampaignConsole
             var mission = campaign.Missions().Single(m => m.Mandate.Id == id);
             Console.WriteLine($"\n{mission.Phase} | {mission.Experience} XP");
             Console.WriteLine("accept | replay | inspect | evidence | report | hint | status | back");
-            if (id == "GEN-02") Console.WriteLine("inventory | services | advance | events");
+            if (id == "GEN-02") Console.WriteLine("inventory | services | advance | events | restart");
             switch (Console.ReadLine())
             {
                 case null: case "back": return;
@@ -87,6 +115,10 @@ internal static class CampaignConsole
                     break;
                 case "services" when id == "GEN-02":
                     foreach (var service in campaign.ServicesFor(Ask("Host ID"))) Console.WriteLine($"{service.Id} | {service.Name} | {service.State}");
+                    break;
+                case "restart" when id == "GEN-02":
+                    if (Ask("Clear this attempt and restart? (y/N)") == "y")
+                        Print(campaign.Apply(new(id, CampaignActionKind.Restart)));
                     break;
                 case "advance" when id == "GEN-02": Print(campaign.Apply(new(id, CampaignActionKind.Advance))); break;
                 case "events" when id == "GEN-02":
