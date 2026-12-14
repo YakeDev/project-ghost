@@ -1,7 +1,7 @@
 namespace Ghost.Core.Presentation;
 
 public enum WorkspaceLayout { Compact, Medium, Wide }
-public enum LayoutPreference { Automatic, Compact, Wide }
+public enum LayoutPreference { Automatic, Compact }
 public sealed record WorkspaceApp(string Name, string ShortName, string Category);
 public sealed record WorkspaceNavigationSnapshot(string Active, IReadOnlyList<string> OpenApps);
 
@@ -53,7 +53,6 @@ public sealed class WorkspaceNavigation
     {
         if (!float.IsFinite(logicalWidth) || logicalWidth < 768 || Preference == LayoutPreference.Compact)
             return WorkspaceLayout.Compact;
-        // Wide preference cannot override minimum safe logical width.
         if (logicalWidth >= 1200) return WorkspaceLayout.Wide;
         return WorkspaceLayout.Medium;
     }
