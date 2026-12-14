@@ -16,7 +16,7 @@ internal static class CampaignConsole
             Console.WriteLine($"\nCAMPAIGN | {campaign.Experience} XP");
             foreach (var m in campaign.Missions())
                 Console.WriteLine($"{m.Mandate.Id} | {m.Mandate.Title} | {(m.Unlocked ? m.Phase.ToString() : "Locked")} | {m.Experience} XP");
-            Console.WriteLine("Enter mission ID, :inbox, :profile, :followup, :save, :load or :exit");
+            Console.WriteLine("Enter mission ID, :inbox, :profile, :knowledge, :recommend, :followup, :save, :load or :exit");
             var input = Console.ReadLine();
             if (input is null or ":exit") return;
             if (input == ":inbox")
@@ -37,6 +37,19 @@ internal static class CampaignConsole
                 var profile = campaign.Profile();
                 Console.WriteLine($"{profile.Rank} | {profile.Experience} XP | {profile.CompletedMandates}/{profile.TotalMandates} | {profile.AuthorizationTier}");
                 Console.WriteLine("Follow-up: " + (profile.FollowUpPriority ?? "Not selected"));
+                continue;
+            }
+            if (input == ":knowledge")
+            {
+                Console.WriteLine("In-game practice only; not a professional competence assessment.");
+                foreach (var skill in campaign.Knowledge())
+                    Console.WriteLine($"{skill.Skill} | Passed {skill.Passed}/{skill.Submissions} | Best {skill.BestScore}/100 | Level {skill.HighestPassedDifficulty?.ToString() ?? "None"}");
+                continue;
+            }
+            if (input == ":recommend")
+            {
+                var next = campaign.RecommendedMission();
+                Console.WriteLine($"{next.MissionId ?? "No new mandate"} | {next.SuggestedDifficulty?.ToString() ?? "No change"} | {next.Reason}");
                 continue;
             }
             if (input == ":followup")
@@ -82,7 +95,7 @@ internal static class CampaignConsole
         {
             var mission = campaign.Missions().Single(m => m.Mandate.Id == id);
             Console.WriteLine($"\n{mission.Phase} | {mission.Experience} XP");
-            Console.WriteLine("accept | replay | inspect | evidence | report | hint | status | back");
+            Console.WriteLine("accept | replay | inspect | evidence | report | hint | mentor | status | back");
             if (id == "GEN-02") Console.WriteLine("inventory | services | advance | events | restart");
             switch (Console.ReadLine())
             {
@@ -141,6 +154,10 @@ internal static class CampaignConsole
                 case "report":
                     if (mission.Phase != MissionPhase.Active) { Console.WriteLine("No active mandate."); break; }
                     Submit(campaign, id); break;
+                case "mentor":
+                    var brief = campaign.Mentor(id);
+                    Console.WriteLine($"ECHO / {brief.Title}\n{brief.Message}");
+                    break;
                 case "hint": Console.WriteLine(campaign.Hint(id) ?? "No hint available."); break;
                 case "status":
                     var score = id switch
