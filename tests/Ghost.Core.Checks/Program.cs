@@ -1,3 +1,4 @@
+using Ghost.Core.Presentation;
 using Ghost.Core.World;
 using Ghost.Core.Missions;
 using Ghost.Desktop;
@@ -510,6 +511,39 @@ StorageCheck("narrative receipts and choice survive checkpoint", () =>
     Act("GEN-01", CampaignActionKind.ReadMessage, "GEN-01-brief").Success &&
     CampaignCodec.TryDecode(CampaignCodec.Encode(campaign), out var loaded) && loaded is not null &&
     loaded.Inbox().SequenceEqual(campaign.Inbox()) && loaded.Profile() == campaign.Profile());
+
+
+var desktopNavigation = new WorkspaceNavigation();
+StorageCheck("desktop initially shows mission board", () => desktopNavigation.Active == "Mission Board" &&
+    desktopNavigation.Snapshot().OpenApps.SequenceEqual(new[] { "Mission Board" }));
+StorageCheck("desktop app catalog has unique identities", () => WorkspaceNavigation.Apps.Count == 13 &&
+    WorkspaceNavigation.Apps.Select(a => a.Name).Distinct(StringComparer.Ordinal).Count() == 13);
+StorageCheck("desktop rejects unknown apps", () => !desktopNavigation.Open("unknown") && desktopNavigation.Active == "Mission Board");
+StorageCheck("desktop opens application", () => desktopNavigation.Open("Terminal") && desktopNavigation.Active == "Terminal" &&
+    desktopNavigation.Snapshot().OpenApps.Count == 2);
+StorageCheck("desktop reopening does not duplicate task", () => desktopNavigation.Open("Terminal") &&
+    desktopNavigation.Snapshot().OpenApps.Count == 2);
+StorageCheck("desktop switches app", () => desktopNavigation.Open("Files") && desktopNavigation.Active == "Files");
+StorageCheck("desktop close returns to recent app", () => desktopNavigation.Close("Files") && desktopNavigation.Active == "Terminal");
+StorageCheck("desktop mission board cannot close", () => !desktopNavigation.Close("Mission Board"));
+StorageCheck("desktop closing inactive task preserves active app", () =>
+    desktopNavigation.Open("Inbox") && desktopNavigation.Close("Terminal") && desktopNavigation.Active == "Inbox");
+StorageCheck("desktop closing final task returns home", () => desktopNavigation.Close("Inbox") && desktopNavigation.Active == "Mission Board");
+StorageCheck("desktop compact width", () => desktopNavigation.LayoutFor(360) == WorkspaceLayout.Compact);
+StorageCheck("desktop intermediate width", () => desktopNavigation.LayoutFor(800) == WorkspaceLayout.Medium);
+StorageCheck("desktop wide width", () => desktopNavigation.LayoutFor(1440) == WorkspaceLayout.Wide);
+StorageCheck("desktop invalid width safe fallback", () => desktopNavigation.LayoutFor(float.NaN) == WorkspaceLayout.Compact);
+StorageCheck("desktop compact override", () => desktopNavigation.SetPreference(LayoutPreference.Compact) &&
+    desktopNavigation.LayoutFor(1440) == WorkspaceLayout.Compact);
+StorageCheck("desktop invalid preference refused", () => !desktopNavigation.SetPreference((LayoutPreference)999) &&
+    desktopNavigation.Preference == LayoutPreference.Compact);
+StorageCheck("desktop reset clears apps and preserves layout preference", () =>
+{
+    desktopNavigation.Open("Notifications");
+    desktopNavigation.Reset();
+    return desktopNavigation.Active == "Mission Board" &&
+        desktopNavigation.Snapshot().OpenApps.Count == 1 && desktopNavigation.Preference == LayoutPreference.Compact;
+});
 
 Console.WriteLine($"{checks - failures}/{checks} checks passed.");
 return failures == 0 ? 0 : 1;
