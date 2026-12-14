@@ -600,5 +600,43 @@ StorageCheck("completed campaign keeps practice record distinct from XP", () =>
     campaign.Knowledge().All(k => k.Passed >= 1) &&
     campaign.Knowledge().Sum(k => k.Passed) > 5 && campaign.Experience == 500);
 
+
+StorageCheck("alpha duplicate document read does not consume journal", () =>
+{
+    var count = graphicalCampaign.Checkpoint().Actions.Length;
+    return graphicalCampaign.ExecuteFirstTerminal("cat brief.txt").IsSuccess &&
+        graphicalCampaign.Checkpoint().Actions.Length == count;
+});
+StorageCheck("alpha duplicate observation does not consume journal", () =>
+{
+    if (!learning.Apply(new("GEN-02", CampaignActionKind.ObserveService, Target: "documents")).Success) return false;
+    var count = learning.Checkpoint().Actions.Length;
+    return learning.Apply(new("GEN-02", CampaignActionKind.ObserveService, Target: "documents")).Success &&
+        learning.Checkpoint().Actions.Length == count && learning.Observations().Count == 1;
+});
+StorageCheck("alpha new tick observation is journaled", () =>
+{
+    var count = learning.Checkpoint().Actions.Length;
+    return learning.Apply(new("GEN-02", CampaignActionKind.Advance)).Success &&
+        learning.Apply(new("GEN-02", CampaignActionKind.ObserveService, Target: "documents")).Success &&
+        learning.Checkpoint().Actions.Length == count + 2 && learning.Observations().Count == 2;
+});
+StorageCheck("alpha duplicate artifact inspection does not consume journal", () =>
+{
+    if (!campaign.Apply(new("GEN-03", CampaignActionKind.Replay)).Success ||
+        !campaign.Apply(new("GEN-03", CampaignActionKind.InspectArtifact, Target: "L01")).Success) return false;
+    var count = campaign.Checkpoint().Actions.Length;
+    return campaign.Apply(new("GEN-03", CampaignActionKind.InspectArtifact, Target: "L01")).Success &&
+        campaign.Checkpoint().Actions.Length == count && campaign.InvestigationState("GEN-03")!.Inspected.Count == 1;
+});
+StorageCheck("alpha legacy redundant read checkpoint remains readable", () =>
+{
+    var checkpoint = graphicalCampaign.Checkpoint();
+    var duplicate = checkpoint.Actions.Append(new CampaignAction("GEN-01", CampaignActionKind.ReadDocument, Target: "brief.txt")).ToArray();
+    return GenesisCampaign.TryRestore(checkpoint with { Actions = duplicate }, out var restored) &&
+        restored is not null && restored.Checkpoint().Actions.Length == checkpoint.Actions.Length &&
+        restored.FirstState().ConsultedSources.SequenceEqual(graphicalCampaign.FirstState().ConsultedSources);
+});
+
 Console.WriteLine($"{checks - failures}/{checks} checks passed.");
 return failures == 0 ? 0 : 1;
