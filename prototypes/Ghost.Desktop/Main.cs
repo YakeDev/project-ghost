@@ -15,6 +15,9 @@ public partial class Main : Control
     private Label _status = null!;
     private Button _save = null!;
     private bool _dirty;
+    private bool _recoveryNeedsConfirmation;
+    private int _historyIndex;
+    private string _historyDraft = "";
     private static readonly Color Background = Color.FromHtml("#101318");
     private static readonly Color Surface = Color.FromHtml("#171C24");
     private static readonly Color TerminalBackground = Color.FromHtml("#0B111A");
@@ -89,6 +92,7 @@ public partial class Main : Control
         promptRow.AddChild(run);
         run.Pressed += () => Execute(_input.Text);
         _input.TextSubmitted += Execute;
+        _input.GuiInput += OnTerminalInput;
 
         var inbox = new VBoxContainer { Name = "Inbox" };
         tabs.AddChild(inbox);
@@ -109,13 +113,6 @@ public partial class Main : Control
             PlaceholderText = "Write your observation here..."
         };
         journalTab.AddChild(_journal);
-        _journal.TextChanged += () =>
-        {
-            _dirty = true;
-            _status.Text = _journal.Text.Length > SessionStore.MaxNoteLength
-                ? "Note too long. Limit: 4096 characters." : "Unsaved journal changes.";
-            _save.Disabled = _journal.Text.Length > SessionStore.MaxNoteLength;
-        };
         var footer = new HBoxContainer();
         root.AddChild(footer);
         _status = LabelOf("Initializing...", 14, Muted);
@@ -124,7 +121,7 @@ public partial class Main : Control
         footer.AddChild(_status);
         _save = new Button { Text = "Save session", CustomMinimumSize = new Vector2(120, 44) };
         footer.AddChild(_save);
-        _save.Pressed += Save;
+        _save.Pressed += () => Save(explicitRequest: true);
         tabs.TabChanged += index => { if (index == 0) _input.GrabFocus(); };
 
         var loaded = _store.Load();
@@ -135,6 +132,16 @@ public partial class Main : Control
             Append(VirtualTerminal.Prompt + " " + command + "\n" + _terminal.Execute(command).Output);
         }
         _journal.Text = loaded.Snapshot.Note;
+        _historyIndex = _commands.Count;
+        _recoveryNeedsConfirmation = loaded.RequiresConfirmation;
+        _journal.TextChanged += () =>
+        {
+            _dirty = true;
+            _save.Disabled = _journal.Text.Length > SessionStore.MaxNoteLength;
+            _status.Text = _save.Disabled
+                ? "Note too long. Limit: 4096 characters."
+                : "Unsaved journal changes.";
+        };
         _dirty = false;
         _status.Text = loaded.Status;
         _input.GrabFocus();
@@ -147,29 +154,53 @@ public partial class Main : Control
         Append(VirtualTerminal.Prompt + " " + (result.IsSuccess ? input : "[rejected input]") +
             "\n" + result.Output);
         _input.Clear();
+        _historyDraft = "";
         if (result.IsSuccess)
         {
             _commands.Add(input);
             if (_commands.Count > SessionStore.MaxCommands) _commands.RemoveAt(0);
             _dirty = true;
-            Save();
+            Save(explicitRequest: false);
         }
         else
         {
             _status.Text = "Command rejected in the virtual environment." +
                 (_dirty ? " Unsaved changes." : "");
         }
+        _historyIndex = _commands.Count;
         _input.GrabFocus();
     }
 
-    private void Save()
+    private void OnTerminalInput(InputEvent input)
+    {
+        if (input is not InputEventKey { Pressed: true } key ||
+            key.Keycode is not (Key.Up or Key.Down) || _commands.Count == 0)
+            return;
+
+        if (_historyIndex == _commands.Count)
+            _historyDraft = _input.Text;
+        _historyIndex = Math.Clamp(_historyIndex +
+            (key.Keycode == Key.Up ? -1 : 1), 0, _commands.Count);
+        _input.Text = _historyIndex == _commands.Count
+            ? _historyDraft : _commands[_historyIndex];
+        _input.CaretColumn = _input.Text.Length;
+        _input.AcceptEvent();
+    }
+
+    private void Save(bool explicitRequest)
     {
         if (_journal.Text.Length > SessionStore.MaxNoteLength)
         {
             _status.Text = "Note too long; shorten it before saving.";
             return;
         }
+        if (_recoveryNeedsConfirmation && !explicitRequest)
+        {
+            _status.Text = "Invalid prior save preserved. Choose Save session to replace it.";
+            return;
+        }
         var success = _store.Save(new(1, _commands.ToArray(), _journal.Text));
+        if (success) _recoveryNeedsConfirmation = false;
         _dirty = !success;
         _status.Text = success ? "Session saved locally." : "Save failed. Changes remain in memory.";
     }
