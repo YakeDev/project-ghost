@@ -7,4 +7,5 @@
     <TreatWarningsAsErrors>true</TreatWarningsAsErrors>
   </PropertyGroup>
   <ItemGroup><ProjectReference Include="../../src/Ghost.Core/Ghost.Core.csproj" /></ItemGroup>
+  <ItemGroup><Compile Include="../../prototypes/Ghost.Desktop/SessionStore.cs" Link="SessionStore.cs" /></ItemGroup>
 </Project>
