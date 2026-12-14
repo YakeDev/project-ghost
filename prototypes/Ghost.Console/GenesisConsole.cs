@@ -6,7 +6,10 @@ internal static class GenesisConsole
 {
     public static void Run()
     {
-        var mission = new FirstContactSession();
+        var mission = new MissionTimeline();
+        var store = new GenesisStore(Path.Combine(
+            Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),
+            "GHOST", "GenesisConsole"));
         var briefing = FirstContactSession.Briefing;
         Console.WriteLine($"GHOST / {briefing.Id} — {briefing.Title}");
         Console.WriteLine("SIMULATION ONLY / OFFLINE / experimental console");
@@ -16,7 +19,7 @@ internal static class GenesisConsole
         {
             var state = mission.Snapshot();
             Console.WriteLine($"\n{state.Phase} | Attempt {state.Attempt} | XP {state.Experience} | Best {state.BestScore}");
-            Console.WriteLine("1 Accept  2 Terminal  3 Files  4 Journal  5 Report  6 Debrief  7 Hint  8 Replay  0 Exit");
+            Console.WriteLine("1 Accept  2 Terminal  3 Files  4 Journal  5 Report  6 Debrief  7 Hint  8 Replay  9 Events  10 Save  11 Load  0 Exit");
             Console.Write("Select: ");
             var selection = Console.ReadLine();
             switch (selection)
@@ -78,6 +81,27 @@ internal static class GenesisConsole
                     Console.WriteLine(score.Feedback); break;
                 case "7": Console.WriteLine(mission.RequestHint() ?? "No hint available."); break;
                 case "8": Show(mission.Replay()); break;
+                case "9":
+                    foreach (var entry in mission.Events())
+                        Console.WriteLine($"T{entry.Tick:D4} | Attempt {entry.Attempt} | {entry.Summary}");
+                    break;
+                case "10":
+                    Console.Write("Replace local checkpoint? (y/N): ");
+                    if (Console.ReadLine() == "y")
+                    {
+                        store.TrySave(mission, out var saved);
+                        Console.WriteLine(saved);
+                    }
+                    break;
+                case "11":
+                    Console.Write("Replace current in-memory session with checkpoint? (y/N): ");
+                    if (Console.ReadLine() == "y")
+                    {
+                        if (store.TryLoad(out var restored, out var loaded) && restored is not null)
+                            mission = restored;
+                        Console.WriteLine(loaded);
+                    }
+                    break;
                 default: Console.WriteLine("Unknown menu option."); break;
             }
         }
