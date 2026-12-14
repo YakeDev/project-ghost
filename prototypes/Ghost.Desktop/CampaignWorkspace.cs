@@ -1,5 +1,6 @@
 using Godot;
 using Ghost.Core.Missions;
+using Ghost.Core.Presentation;
 using Ghost.Core.World;
 using Ghost.ConsolePrototype;
 
@@ -13,6 +14,14 @@ public partial class CampaignWorkspace : Control
     private VBoxContainer _page = null!;
     private Label _context = null!, _status = null!;
     private OptionButton _navigation = null!;
+    private readonly WorkspaceNavigation _desktop = new();
+    private VBoxContainer _dock = null!, _side = null!;
+    private ScrollContainer _dockScroll = null!, _taskScroll = null!;
+    private HBoxContainer _tasks = null!;
+    private Label _windowTitle = null!, _sideContext = null!, _alertsLabel = null!;
+    private Button _closeApp = null!;
+    private bool _ready;
+    private string _terminalDraft = "";
     private string _mission = "GEN-01", _view = "Mission Board";
     private readonly Queue<string> _transcript = new();
     private readonly List<string> _history = new();
@@ -22,8 +31,7 @@ public partial class CampaignWorkspace : Control
     private int _fontSize = 16;
     private int _terminalTheme;
     private bool _dirty;
-    private readonly string[] _views = { "Mission Board", "Workspace", "Inbox", "Terminal", "Files",
-        "Network Atlas", "Event Viewer", "Evidence Journal", "Report Desk", "Debrief", "Settings", "Recovery" };
+    private readonly string[] _views = WorkspaceNavigation.Apps.Select(a => a.Name).ToArray();
     private static readonly Color Ink = Color.FromHtml("#E8EDF2"), Accent = Color.FromHtml("#79D4DF"),
         Muted = Color.FromHtml("#AAB6C5"), Surface = Color.FromHtml("#171C24");
 
@@ -37,24 +45,60 @@ public partial class CampaignWorkspace : Control
         foreach (var side in new[] { "left", "right", "top", "bottom" })
             margin.AddThemeConstantOverride("margin_" + side, 12);
         var root = new VBoxContainer(); root.AddThemeConstantOverride("separation", 10); margin.AddChild(root);
-        root.AddChild(Text("G H O S T   /   G E N E S I S", 24, Accent));
+        var top = new HBoxContainer(); root.AddChild(top);
+        var brand = Text("GHOST / GENESIS", 22, Accent); brand.SizeFlagsHorizontal = SizeFlags.ExpandFill;
+        top.AddChild(brand);
+        var notificationButton = new Button { Text = "Alerts", CustomMinimumSize = new Vector2(64, 48) };
+        top.AddChild(notificationButton); notificationButton.Pressed += () => ShowPage("Notifications");
         _context = Text("", 14, Muted); root.AddChild(_context);
         _navigation = new OptionButton { CustomMinimumSize = new Vector2(0, 48) };
         foreach (var view in _views) _navigation.AddItem(view);
         root.AddChild(_navigation);
         _navigation.ItemSelected += i => ShowPage(_views[(int)i]);
+
+        var workArea = new HBoxContainer { SizeFlagsVertical = SizeFlags.ExpandFill };
+        workArea.AddThemeConstantOverride("separation", 10); root.AddChild(workArea);
+        _dockScroll = new ScrollContainer { CustomMinimumSize = new Vector2(132, 0),
+            HorizontalScrollMode = ScrollContainer.ScrollMode.Disabled };
+        workArea.AddChild(_dockScroll);
+        _dock = new VBoxContainer { SizeFlagsHorizontal = SizeFlags.ExpandFill };
+        _dock.AddThemeConstantOverride("separation", 4); _dockScroll.AddChild(_dock);
+        var frame = new PanelContainer { SizeFlagsHorizontal = SizeFlags.ExpandFill };
+        frame.AddThemeStyleboxOverride("panel", Style(Color.FromHtml("#101318"))); workArea.AddChild(frame);
+        var window = new VBoxContainer(); window.AddThemeConstantOverride("separation", 8); frame.AddChild(window);
+        var titleBar = new HBoxContainer(); window.AddChild(titleBar);
+        _windowTitle = Text("", 17, Accent); _windowTitle.SizeFlagsHorizontal = SizeFlags.ExpandFill;
+        titleBar.AddChild(_windowTitle);
+        _closeApp = new Button { Text = "Close", CustomMinimumSize = new Vector2(64, 48) };
+        titleBar.AddChild(_closeApp);
+        _closeApp.Pressed += () => { if (_desktop.Close(_desktop.Active)) ShowPage(_desktop.Active); };
         var scroll = new ScrollContainer { SizeFlagsVertical = SizeFlags.ExpandFill,
             HorizontalScrollMode = ScrollContainer.ScrollMode.Disabled };
-        root.AddChild(scroll);
+        window.AddChild(scroll);
         _page = new VBoxContainer { SizeFlagsHorizontal = SizeFlags.ExpandFill };
         _page.AddThemeConstantOverride("separation", 12); scroll.AddChild(_page);
+        _side = new VBoxContainer { CustomMinimumSize = new Vector2(230, 0) };
+        _side.AddThemeConstantOverride("separation", 10); workArea.AddChild(_side);
+        _side.AddChild(Text("OPERATOR STATUS", 16, Accent));
+        _sideContext = Text("", 15, Ink); _side.AddChild(_sideContext);
+        _alertsLabel = Text("", 14, Muted); _side.AddChild(_alertsLabel);
+        Action(_side, "Current mission", () => ShowPage("Workspace"));
+        Action(_side, "Evidence journal", () => ShowPage("Evidence Journal"));
+        Action(_side, "Notifications", () => ShowPage("Notifications"));
+        _taskScroll = new ScrollContainer { CustomMinimumSize = new Vector2(0, 60),
+            VerticalScrollMode = ScrollContainer.ScrollMode.Disabled };
+        root.AddChild(_taskScroll);
+        _tasks = new HBoxContainer(); _tasks.AddThemeConstantOverride("separation", 5); _taskScroll.AddChild(_tasks);
         _status = Text("New campaign. Load a local checkpoint in Recovery.", 14, Muted);
         root.AddChild(_status);
         var footer = new HBoxContainer(); root.AddChild(footer);
         Action(footer, "Save", () => Confirm("Replace local campaign checkpoint?", Save));
         Action(footer, "Load", () => Confirm("Replace current campaign and discard unsaved edits?", Load));
         _store = new CampaignStore(ProjectSettings.GlobalizePath("user://genesis-campaign"));
+        _ready = true;
+        Resized += UpdateLayout;
         ShowPage("Mission Board");
+        UpdateLayout();
     }
 
     private CampaignMissionView Selected() => _campaign.Missions().Single(m => m.Mandate.Id == _mission);
@@ -64,8 +108,12 @@ public partial class CampaignWorkspace : Control
 
     private void ShowPage(string view)
     {
+        if (!_desktop.Open(view)) return;
         _view = view;
         _navigation.Select(Array.IndexOf(_views, view));
+        _windowTitle.Text = view;
+        _closeApp.Disabled = view == "Mission Board";
+        RefreshNavigation();
         foreach (var child in _page.GetChildren()) { _page.RemoveChild(child); child.QueueFree(); }
         UpdateContext();
         _page.AddChild(Text(view.ToUpperInvariant(), 22, Accent));
@@ -83,6 +131,7 @@ public partial class CampaignWorkspace : Control
             case "Debrief": Debrief(); break;
             case "Settings": Settings(); break;
             case "Recovery": Recovery(); break;
+            case "Notifications": Notifications(); break;
         }
     }
 
@@ -90,6 +139,67 @@ public partial class CampaignWorkspace : Control
     {
         _context.Text = $"2026 / OFFLINE / SIMULATION | {_mission} | {Selected().Phase} | {_campaign.Experience} XP"
             + (_dirty ? " | Unsaved" : "");
+        var profile = _campaign.Profile();
+        var active = _campaign.Missions().FirstOrDefault(m => m.Phase == MissionPhase.Active);
+        _sideContext.Text = $"{profile.Rank}\n{profile.CompletedMandates}/{profile.TotalMandates} completed\n{profile.Experience} XP\nActive: {active?.Mandate.Id ?? "None"}\nSelected: {_mission}";
+        _alertsLabel.Text = $"{_campaign.Inbox().Count(m => !m.Read)} unread messages\n" +
+            (_dirty ? "Campaign changes not saved." : "No unsaved campaign actions.");
+    }
+
+    private void UpdateLayout()
+    {
+        if (!_ready) return;
+        var layout = _desktop.LayoutFor(Size.X);
+        _dockScroll.Visible = layout != WorkspaceLayout.Compact;
+        _navigation.Visible = layout == WorkspaceLayout.Compact;
+        _side.Visible = layout == WorkspaceLayout.Wide;
+    }
+
+    private void RefreshNavigation()
+    {
+        foreach (var child in _dock.GetChildren()) { _dock.RemoveChild(child); child.QueueFree(); }
+        foreach (var child in _tasks.GetChildren()) { _tasks.RemoveChild(child); child.QueueFree(); }
+        var snapshot = _desktop.Snapshot();
+        foreach (var app in WorkspaceNavigation.Apps)
+        {
+            var button = new Button { Text = app.ShortName, TooltipText = app.Name,
+                CustomMinimumSize = new Vector2(0, 48), ToggleMode = true, ButtonPressed = snapshot.Active == app.Name };
+            button.Pressed += () => ShowPage(app.Name);
+            _dock.AddChild(button);
+        }
+        foreach (var name in snapshot.OpenApps)
+        {
+            var app = WorkspaceNavigation.Apps.Single(a => a.Name == name);
+            var button = new Button { Text = app.ShortName, TooltipText = name,
+                CustomMinimumSize = new Vector2(76, 48), ToggleMode = true, ButtonPressed = snapshot.Active == name };
+            button.Pressed += () => ShowPage(name);
+            _tasks.AddChild(button);
+        }
+    }
+
+    private void Notifications()
+    {
+        var card = Section("Local notification center");
+        var unread = _campaign.Inbox().Where(m => !m.Read).ToArray();
+        card.AddChild(Text($"{unread.Length} unread message(s)", _fontSize, Ink));
+        foreach (var message in unread)
+            card.AddChild(Text($"{message.Sender} / {message.Subject}", _fontSize, Muted));
+        Action(card, "Open inbox", () => ShowPage("Inbox"));
+        var operations = Section("Campaign status");
+        var active = _campaign.Missions().FirstOrDefault(m => m.Phase == MissionPhase.Active);
+        operations.AddChild(Text(active is null ? "No active mandate." : $"Active: {active.Mandate.Id} / {active.Mandate.Title}", _fontSize, Ink));
+        if (active is not null)
+            Action(operations, "Resume active mandate", () => { _mission = active.Mandate.Id; ShowPage("Workspace"); });
+        operations.AddChild(Text(_dirty ? "Unsaved campaign actions." : "Campaign checkpoint has no pending changes.", _fontSize, Muted));
+        Action(operations, "Recovery", () => ShowPage("Recovery"));
+        if (_campaign.AtlasState().Phase != MissionPhase.Available)
+        {
+            var events = Section("Simulated system activity");
+            foreach (var entry in _campaign.Events().TakeLast(5).Reverse())
+                events.AddChild(Text($"T{entry.Tick:D4} / {entry.Summary}", _fontSize, Ink));
+            if (_campaign.Events().Count == 0) events.AddChild(Text("No events recorded.", _fontSize, Muted));
+            Action(events, "Open Network Atlas", () => { _mission = "GEN-02"; ShowPage("Network Atlas"); });
+        }
     }
 
     private CampaignResult Apply(CampaignAction action)
@@ -141,7 +251,7 @@ public partial class CampaignWorkspace : Control
         Action(card, "Replay completed mandate", () =>
         {
             if (Apply(Cmd(CampaignActionKind.Replay)).Success)
-            { ClearDrafts(_mission); _transcript.Clear(); _history.Clear(); _historyIndex = 0; }
+            { ClearDrafts(_mission); _terminalDraft = ""; _transcript.Clear(); _history.Clear(); _historyIndex = 0; }
             ShowPage("Workspace");
         }, m.Phase != MissionPhase.Completed);
         if (ActiveAtlas)
@@ -214,7 +324,9 @@ public partial class CampaignWorkspace : Control
         Refresh();
         card.AddChild(Text("operator@ghost:~$", _fontSize, Accent));
         var input = new LineEdit { MaxLength = 256, PlaceholderText = "Virtual command", CustomMinimumSize = new Vector2(0, 48) };
-        input.AddThemeFontOverride("font", mono); card.AddChild(input);
+        input.AddThemeFontOverride("font", mono); input.Text = _terminalDraft;
+        input.TextChanged += value => _terminalDraft = value;
+        card.AddChild(input);
         void Run(string value)
         {
             var result = _campaign.ExecuteFirstTerminal(value);
@@ -222,7 +334,7 @@ public partial class CampaignWorkspace : Control
             _transcript.Enqueue((result.IsSuccess ? value : "[rejected input]") + "\n" + result.Output);
             while (_transcript.Count > 60) _transcript.Dequeue();
             if (result.IsSuccess) { _history.Add(value); if (_history.Count > 60) _history.RemoveAt(0); }
-            _historyIndex = _history.Count; input.Clear(); Refresh(); UpdateContext();
+            _historyIndex = _history.Count; _terminalDraft = ""; input.Clear(); Refresh(); UpdateContext();
         }
         input.TextSubmitted += Run;
         input.GuiInput += e =>
@@ -230,7 +342,7 @@ public partial class CampaignWorkspace : Control
             if (e is not InputEventKey { Pressed: true } key || key.Keycode is not (Key.Up or Key.Down) || _history.Count == 0) return;
             _historyIndex = Math.Clamp(_historyIndex + (key.Keycode == Key.Up ? -1 : 1), 0, _history.Count);
             input.Text = _historyIndex == _history.Count ? "" : _history[_historyIndex];
-            input.CaretColumn = input.Text.Length; input.AcceptEvent();
+            _terminalDraft = input.Text; input.CaretColumn = input.Text.Length; input.AcceptEvent();
         };
         Action(card, "Run", () => Run(input.Text));
     }
@@ -378,6 +490,9 @@ public partial class CampaignWorkspace : Control
         var sizes = Choose(card, "Text size", new[] { "16", "18", "20" });
         sizes.Select((_fontSize - 16) / 2);
         sizes.ItemSelected += i => { _fontSize = 16 + 2 * (int)i; ShowPage("Settings"); };
+        var layout = Choose(card, "Workspace layout", new[] { "Automatic", "Compact" });
+        layout.Select((int)_desktop.Preference);
+        layout.ItemSelected += i => { _desktop.SetPreference((LayoutPreference)i); UpdateLayout(); };
         card.AddChild(Text("Appearance settings are in-memory in this prototype. Use synthetic data only.", _fontSize, Muted));
     }
 
@@ -401,7 +516,7 @@ public partial class CampaignWorkspace : Control
     {
         if (!_store.Load(out var restored, out var backup) || restored is null)
         { _status.Text = "No valid checkpoint; current campaign preserved."; return; }
-        _campaign = restored; _dirty = false; _draftFields.Clear(); _draftChoices.Clear(); _transcript.Clear(); _history.Clear(); _historyIndex = 0;
+        _campaign = restored; _desktop.Reset(); _terminalDraft = ""; _dirty = false; _draftFields.Clear(); _draftChoices.Clear(); _transcript.Clear(); _history.Clear(); _historyIndex = 0;
         _mission = _campaign.Missions().FirstOrDefault(m => m.Phase == MissionPhase.Active)?.Mandate.Id ?? "GEN-01";
         _status.Text = backup ? "Previous valid checkpoint restored." : "Campaign restored.";
         ShowPage("Mission Board");
