@@ -4,7 +4,7 @@ using Ghost.Core.Terminal;
 namespace Ghost.Core.Missions;
 
 public enum CampaignActionKind { Accept, Replay, ReadDocument, RecordEvidence, SubmitFirst,
-    Advance, ObserveService, SubmitAtlas, InspectArtifact, SubmitInvestigation }
+    Advance, ObserveService, SubmitAtlas, InspectArtifact, SubmitInvestigation, ReadMessage, NarrativeDecision }
 public sealed record CampaignAction(string MissionId, CampaignActionKind Kind,
     Difficulty? Difficulty = null, string? Target = null, string? Note = null,
     MissionReport? FirstReport = null, AtlasReport? AtlasReport = null,
@@ -42,6 +42,12 @@ public sealed class GenesisCampaign
     }
 
     public int Experience => Missions().Sum(m => m.Experience);
+    public OperatorProfile Profile() => GenesisNarrative.Profile(Missions(), _actions);
+    public OrganizationBrief Organization() => GenesisNarrative.Organization;
+    public IReadOnlyList<CampaignMessage> Inbox() => GenesisNarrative.Inbox(Missions(), _actions);
+    public IReadOnlyList<NarrativeChoice> FollowUpChoices() =>
+        Missions().All(m => m.Experience > 0) && Profile().FollowUpPriority is null
+            ? GenesisNarrative.Choices : Array.Empty<NarrativeChoice>();
     public CampaignCheckpoint Checkpoint() => new(Version, _actions.ToArray());
     public MissionSnapshot FirstState() => _first.Snapshot();
     public AtlasSnapshot AtlasState() => _atlas.Snapshot();
@@ -67,6 +73,22 @@ public sealed class GenesisCampaign
     {
         if (action is null || !WellFormed(action)) return Fail("Invalid campaign action.");
         if (_actions.Count >= MaxActions) return Fail("Campaign journal capacity reached.");
+        if (action.Kind == CampaignActionKind.ReadMessage)
+        {
+            var message = Inbox().FirstOrDefault(m => m.Id == action.Target);
+            if (message is null || message.Read || !message.Id.StartsWith(action.MissionId + "-", StringComparison.Ordinal))
+                return Fail("Message unavailable or already read.");
+            _actions.Add(action);
+            return Ok("Message marked read.");
+        }
+        if (action.Kind == CampaignActionKind.NarrativeDecision)
+        {
+            if (action.MissionId != "GEN-05" || Missions().Any(m => m.Phase == MissionPhase.Active) ||
+                !FollowUpChoices().Any(c => c.Id == action.Target))
+                return Fail("Follow-up choice unavailable.");
+            _actions.Add(action);
+            return Ok("Follow-up priority recorded.");
+        }
         var missions = Missions();
         var selected = missions.FirstOrDefault(m => m.Mandate.Id == action.MissionId);
         if (selected is null || !selected.Unlocked) return Fail("Mandate locked or unavailable.");
@@ -164,7 +186,8 @@ public sealed class GenesisCampaign
         if (a.Difficulty.HasValue != (a.Kind == CampaignActionKind.Accept) ||
             a.Difficulty.HasValue && !Enum.IsDefined(a.Difficulty.Value)) return false;
         var needsTarget = a.Kind is CampaignActionKind.ReadDocument or CampaignActionKind.RecordEvidence or
-            CampaignActionKind.ObserveService or CampaignActionKind.InspectArtifact;
+            CampaignActionKind.ObserveService or CampaignActionKind.InspectArtifact or
+            CampaignActionKind.ReadMessage or CampaignActionKind.NarrativeDecision;
         if (needsTarget != (a.Target is not null) || (a.Target?.Length ?? 0) > 32) return false;
         if ((a.Note is not null) != (a.Kind == CampaignActionKind.RecordEvidence) || (a.Note?.Length ?? 0) > 1000) return false;
         return (a.FirstReport is not null) == (a.Kind == CampaignActionKind.SubmitFirst) &&
