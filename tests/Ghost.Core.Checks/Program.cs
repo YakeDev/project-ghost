@@ -410,5 +410,29 @@ StorageCheck("campaign replay no extra XP", () => Act("GEN-05", CampaignActionKi
 StorageCheck("campaign rejects extraneous fields", () => !campaign.Apply(new("GEN-05", CampaignActionKind.Replay, Target: "extra")).Success);
 StorageCheck("campaign malformed JSON refused", () => !CampaignCodec.TryDecode(new byte[] { 123 }, out _));
 
+
+var campaignSandbox = Path.Combine(Path.GetTempPath(), "ghost-campaign-" + Guid.NewGuid().ToString("N"));
+Directory.CreateDirectory(campaignSandbox);
+try
+{
+    var store = new Ghost.ConsolePrototype.CampaignStore(campaignSandbox);
+    var file = Path.Combine(campaignSandbox, "campaign-v1.json");
+    StorageCheck("campaign disk initial absence", () => !store.Load(out _, out _));
+    StorageCheck("campaign disk round trip", () => store.Save(campaign) &&
+        store.Load(out var loaded, out var backup) && !backup && loaded is not null && loaded.Experience == 500);
+    StorageCheck("campaign disk fallback", () =>
+    {
+        if (!store.Save(new GenesisCampaign())) return false;
+        File.WriteAllText(file, "invalid");
+        return store.Load(out var loaded, out var backup) && backup && loaded is not null && loaded.Experience == 500;
+    });
+    StorageCheck("campaign disk corrupt copies refused", () =>
+    {
+        File.WriteAllText(file + ".bak", "invalid");
+        return !store.Load(out var loaded, out _) && loaded is null;
+    });
+}
+finally { Directory.Delete(campaignSandbox, recursive: true); }
+
 Console.WriteLine($"{checks - failures}/{checks} checks passed.");
 return failures == 0 ? 0 : 1;
