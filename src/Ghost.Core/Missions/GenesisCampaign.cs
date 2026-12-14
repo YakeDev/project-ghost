@@ -1,4 +1,5 @@
 using Ghost.Core.World;
+using Ghost.Core.Intelligence;
 using Ghost.Core.Terminal;
 
 namespace Ghost.Core.Missions;
@@ -23,6 +24,7 @@ public sealed class GenesisCampaign
     private readonly InvestigationSession[] _cases =
         { new("GEN-03"), new("GEN-04"), new("GEN-05") };
     private readonly List<CampaignAction> _actions = new();
+    private readonly List<PracticeResult> _practice = new();
 
     public IReadOnlyList<CampaignMissionView> Missions()
     {
@@ -42,6 +44,31 @@ public sealed class GenesisCampaign
     }
 
     public int Experience => Missions().Sum(m => m.Experience);
+    public IReadOnlyList<SkillProgress> Knowledge() => LearningEngine.Knowledge(_practice);
+    public MissionRecommendation RecommendedMission() => LearningEngine.Recommend(Missions(), _practice);
+    public MentorBrief Mentor(string? missionId)
+    {
+        var mission = Missions().FirstOrDefault(m => m.Mandate.Id == missionId);
+        if (mission is null || !mission.Unlocked) return LearningEngine.Coach(mission, null, null);
+        var (difficulty, assessment) = CurrentAssessment(mission.Mandate.Id);
+        return LearningEngine.Coach(mission, difficulty, assessment);
+    }
+
+    private (Difficulty Difficulty, Assessment? Assessment) CurrentAssessment(string missionId)
+    {
+        if (missionId == "GEN-01")
+        {
+            var state = _first.Snapshot();
+            return (state.Difficulty, state.Assessment);
+        }
+        if (missionId == "GEN-02")
+        {
+            var state = _atlas.Snapshot();
+            return (state.Difficulty, state.Assessment);
+        }
+        var investigation = Case(missionId)!.Snapshot();
+        return (investigation.Difficulty, investigation.Assessment);
+    }
     public OperatorProfile Profile() => GenesisNarrative.Profile(Missions(), _actions);
     public OrganizationBrief Organization() => GenesisNarrative.Organization;
     public IReadOnlyList<CampaignMessage> Inbox() => GenesisNarrative.Inbox(Missions(), _actions);
@@ -105,7 +132,15 @@ public sealed class GenesisCampaign
             "GEN-02" => ApplyAtlas(action),
             _ => ApplyCase(Case(action.MissionId)!, action)
         };
-        if (result.Success) _actions.Add(action);
+        if (result.Success)
+        {
+            _actions.Add(action);
+            if (action.Kind is CampaignActionKind.SubmitFirst or CampaignActionKind.SubmitAtlas or CampaignActionKind.SubmitInvestigation)
+            {
+                var (difficulty, assessment) = CurrentAssessment(action.MissionId);
+                if (assessment is not null) _practice.Add(new(action.MissionId, difficulty, assessment));
+            }
+        }
         return result;
     }
 
