@@ -12,3 +12,9 @@
 .env.*
 saves/
 TestResults/
+
+artifacts/
+**/export_credentials.cfg
+**/.godot/
+*.apk
+*.aab
