@@ -1,3 +1,4 @@
+using Ghost.Core.World;
 using Ghost.Core.Missions;
 using Ghost.Desktop;
 using Ghost.Core.Terminal;
@@ -250,6 +251,39 @@ try
     });
 }
 finally { Directory.Delete(genesisSandbox, recursive: true); }
+
+
+var world = new VirtualWorld();
+var worldTerminal = new WorldTerminal(world);
+StorageCheck("world starts in virtual home", () => worldTerminal.Execute("pwd").Output == "/home/operator");
+StorageCheck("virtual identity", () => worldTerminal.Execute("whoami").Output == "operator");
+StorageCheck("directory sorted", () => worldTerminal.Execute("ls").Output == "brief.txt\nnotes.txt\nreports");
+StorageCheck("owner read", () => worldTerminal.Execute("cat brief.txt").IsSuccess);
+StorageCheck("group read", () => worldTerminal.Execute("cat /shared/readme.txt").IsSuccess);
+StorageCheck("other read", () => worldTerminal.Execute("cat /etc/world.txt").IsSuccess);
+StorageCheck("private file denied", () => worldTerminal.Execute("cat /shared/private.txt").Status == WorldStatus.PermissionDenied);
+StorageCheck("parent traversal permission enforced", () => worldTerminal.Execute("cat /restricted/hidden.txt").Status == WorldStatus.PermissionDenied);
+StorageCheck("denied directory does not change cwd", () => worldTerminal.Execute("cd /restricted").Status == WorldStatus.PermissionDenied &&
+    worldTerminal.WorkingDirectory == "/home/operator");
+StorageCheck("relative directory navigation", () => worldTerminal.Execute("cd reports").IsSuccess &&
+    worldTerminal.WorkingDirectory == "/home/operator/reports");
+StorageCheck("parent navigation", () => worldTerminal.Execute("cd ..").IsSuccess &&
+    worldTerminal.WorkingDirectory == "/home/operator");
+StorageCheck("root traversal remains virtual", () => worldTerminal.Execute("cd /../../..").IsSuccess &&
+    worldTerminal.WorkingDirectory == "/");
+StorageCheck("file cannot be cwd", () => worldTerminal.Execute("cd /home/operator/brief.txt").Status == WorldStatus.NotDirectory);
+StorageCheck("directory cannot be read as file", () => worldTerminal.Execute("cat /home").Status == WorldStatus.IsDirectory);
+StorageCheck("host path syntax rejected", () => worldTerminal.Execute(@"cat C:\sentinel.txt").Status == WorldStatus.InvalidInput);
+StorageCheck("unknown resource", () => worldTerminal.Execute("cat /not-present.txt").Status == WorldStatus.NotFound);
+StorageCheck("literal search", () => worldTerminal.Execute("grep GENESIS /etc/world.txt").Output == "GENESIS / 2026 / SIMULATION");
+StorageCheck("literal search no match", () => worldTerminal.Execute("grep absent /etc/world.txt").Output == "");
+StorageCheck("arbitrary command refused", () => !worldTerminal.Execute("unknown").IsSuccess);
+StorageCheck("oversized input refused", () => !worldTerminal.Execute(new string('a', 257)).IsSuccess);
+StorageCheck("inventory scoped", () => world.Inventory().Count == 3 && world.Inventory().All(h => h.Id != "private"));
+StorageCheck("links scoped", () => world.Topology().Count == 2 && world.Topology().All(l => l.From != "private" && l.To != "private"));
+StorageCheck("outside mandate not inspectable", () => world.InspectHost("private") is null && world.ServicesFor("private").Count == 0);
+StorageCheck("service state projected", () => world.ServicesFor("monitor").Single().State == ServiceState.Degraded);
+StorageCheck("session directory independent", () => new WorldTerminal(world).WorkingDirectory == "/home/operator");
 
 Console.WriteLine($"{checks - failures}/{checks} checks passed.");
 return failures == 0 ? 0 : 1;
