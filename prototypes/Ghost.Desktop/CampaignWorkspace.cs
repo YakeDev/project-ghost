@@ -28,7 +28,7 @@ public partial class CampaignWorkspace : Control
     private Button _closeApp = null!, _notificationButton = null!;
     private ProgressBar _progress = null!;
     private bool _ready;
-    private string _terminalDraft = "";
+    private string _terminalDraft = "", _terminalMission = "";
     private string _mission = "GEN-01", _view = "Mission Board";
     private readonly Queue<string> _transcript = new();
     private readonly List<string> _history = new();
@@ -424,12 +424,16 @@ public partial class CampaignWorkspace : Control
 
     private void Terminal()
     {
-        var card = Section("Virtual shell / GEN-01");
+        if (_terminalMission != _mission)
+        {
+            _terminalMission = _mission; _transcript.Clear(); _history.Clear(); _historyIndex = 0; _terminalDraft = "";
+        }
+        var card = Section("GHOST SHELL / " + _mission);
         ((Control)card.GetParent()).SizeFlagsVertical = SizeFlags.ExpandFill;
         card.SizeFlagsVertical = SizeFlags.ExpandFill;
-        if (!ActiveFirst)
+        if (!Active)
         {
-            card.AddChild(Text("The campaign terminal is available during First Contact. Other mandates use their dedicated tools.", _fontSize, Muted));
+            card.AddChild(Text(L("Accepte un mandat pour ouvrir le terminal virtuel.", "Accept a mandate to open the virtual terminal."), _fontSize, Muted));
             return;
         }
         var mono = new SystemFont { FontNames = new[] { "JetBrains Mono", "IBM Plex Mono", "Cascadia Mono", "Consolas", "monospace" } };
@@ -457,8 +461,9 @@ public partial class CampaignWorkspace : Control
         commandRow.AddChild(input);
         void Run(string value)
         {
-            var result = _campaign.ExecuteFirstTerminal(value);
-            if (result.IsSuccess && result.SourceId is not null) _dirty = true;
+            var before = _campaign.Checkpoint().Actions.Length;
+            var result = OperationsShell.Execute(_campaign, _mission, value);
+            if (_campaign.Checkpoint().Actions.Length != before) _dirty = true;
             _transcript.Enqueue((result.IsSuccess ? "operator@ghost:~$ " + value : "[rejected input]") + "\n" + result.Output);
             while (_transcript.Count > 60) _transcript.Dequeue();
             if (result.IsSuccess) { _history.Add(value); if (_history.Count > 60) _history.RemoveAt(0); }
@@ -521,11 +526,15 @@ public partial class CampaignWorkspace : Control
 
     private void Network()
     {
-        var card = Section("Scoped virtual inventory");
+        var card = Section("NETWORK / " + L("Inventaire autorisé", "Scoped inventory"));
         if (_mission != "GEN-02") { card.AddChild(Text("Network tools are available in Network Atlas.", _fontSize, Muted)); return; }
         card.AddChild(Text($"SIMULATED TOPOLOGY / T{_campaign.AtlasState().Tick:D4}", _fontSize, Accent));
         AddTopologyGraphic(card);
         card.AddChild(Text($"{_campaign.Observations().Count} OBSERVATIONS  /  {_campaign.Events().Count} EVENTS", 14, Muted));
+        var controls = new HBoxContainer(); card.AddChild(controls);
+        Action(controls, L("Horloge +1", "Clock +1"), () => { Apply(Cmd(CampaignActionKind.Advance)); ShowPage("Network Atlas"); }, !ActiveAtlas);
+        Action(controls, L("Journal des événements", "Event log"), () => ShowPage("Event Viewer"));
+        Action(controls, "Shell", () => ShowPage("Terminal"));
         foreach (var host in _campaign.Inventory())
         {
             var hostCard = Section($"{host.Name} / {host.VirtualAddress}");
@@ -537,15 +546,24 @@ public partial class CampaignWorkspace : Control
                 }, !ActiveAtlas);
         }
         foreach (var link in _campaign.Topology()) card.AddChild(Text($"{link.From} ↔ {link.To}", _fontSize, Ink));
-        Action(card, "Advance logical time", () => { Apply(Cmd(CampaignActionKind.Advance)); ShowPage("Network Atlas"); }, !ActiveAtlas);
+        if (_campaign.Observations().Count > 0)
+        {
+            var records = Section(L("Observations enregistrées", "Recorded observations"));
+            foreach (var o in _campaign.Observations().Reverse())
+                records.AddChild(Text($"{o.Id} / T{o.Tick:D4} / {o.Service.Name} / {o.Service.State}", 14, Ink));
+        }
     }
 
     private void Events()
     {
         var card = Section("System events");
         if (_mission != "GEN-02") { card.AddChild(Text("Inspect scenario records in Files.", _fontSize, Muted)); return; }
-        foreach (var entry in _campaign.Events())
-            card.AddChild(Text($"{entry.Id} / T{entry.Tick:D4} / {entry.Summary}", _fontSize, Ink));
+        foreach (var entry in _campaign.Events().Reverse())
+        {
+            var item = Section($"{entry.Id} / T{entry.Tick:D4}");
+            item.AddChild(Text($"{entry.Previous} → {entry.Current}", _fontSize, Accent));
+            item.AddChild(Text(entry.Summary, _fontSize, Ink));
+        }
         if (_campaign.Events().Count == 0) card.AddChild(Text("No events recorded.", _fontSize, Muted));
     }
 
@@ -596,16 +614,25 @@ public partial class CampaignWorkspace : Control
         }
         else if (_mission == "GEN-02")
         {
-            var first = Field(card, "First observation ID"); var second = Field(card, "Second observation ID");
-            var entry = Field(card, "Event ID");
-            var state = Choose(card, "Observed state", new[] { "Available", "Degraded", "Offline" });
-            var note = Field(card, "Report note");
-            Action(card, "Submit report", () => Submit(new(_mission, CampaignActionKind.SubmitAtlas, AtlasReport:
-                new(first.Text, second.Text, entry.Text, (ServiceState)state.Selected, note.Text))));
+            var observations = _campaign.Observations().ToArray();
+            var events = _campaign.Events().ToArray();
+            var labels = observations.Select(o => $"{o.Id} / T{o.Tick:D4} / {o.Service.Name} / {o.Service.State}").ToArray();
+            var first = ChooseReference(card, L("Première observation", "First observation"), labels);
+            var second = ChooseReference(card, L("Seconde observation", "Second observation"), labels);
+            var entry = ChooseReference(card, L("Événement associé", "Related event"), events.Select(e => $"{e.Id} / T{e.Tick:D4} / {e.Summary}").ToArray());
+            var state = Choose(card, L("État observé", "Observed state"), new[] { "Available", "Degraded", "Offline" });
+            var note = Field(card, L("Synthèse", "Report note"));
+            Action(card, L("Soumettre le rapport", "Submit report"), () => Submit(new(_mission, CampaignActionKind.SubmitAtlas, AtlasReport:
+                new(ReferenceAt(first, observations.Select(o => o.Id).ToArray()), ReferenceAt(second, observations.Select(o => o.Id).ToArray()),
+                    ReferenceAt(entry, events.Select(e => e.Id).ToArray()), (ServiceState)state.Selected, note.Text))));
         }
         else
         {
-            var first = Field(card, "First artifact ID"); var second = Field(card, "Second artifact ID");
+            var inspected = _campaign.InvestigationState(_mission)!.Inspected.ToHashSet(StringComparer.Ordinal);
+            var artifacts = _campaign.Artifacts(_mission).Where(a => inspected.Contains(a.Id)).ToArray();
+            var labels = artifacts.Select(a => a.Id + " / " + a.Title).ToArray();
+            var first = ChooseReference(card, L("Première pièce", "First artifact"), labels);
+            var second = ChooseReference(card, L("Seconde pièce", "Second artifact"), labels);
             var conclusions = _campaign.Conclusions(_mission).ToArray(); var recommendations = _campaign.Recommendations(_mission).ToArray();
             var conclusion = Choose(card, "Conclusion", conclusions.Select(c => c.Label).ToArray());
             var recommendation = Choose(card, "Recommendation", recommendations.Select(c => c.Label).ToArray());
@@ -614,10 +641,16 @@ public partial class CampaignWorkspace : Control
             {
                 if (conclusion.Selected < 0 || recommendation.Selected < 0) return;
                 Submit(new(_mission, CampaignActionKind.SubmitInvestigation, InvestigationReport:
-                    new(first.Text, second.Text, conclusions[conclusion.Selected].Id, recommendations[recommendation.Selected].Id, note.Text)));
+                    new(ReferenceAt(first, artifacts.Select(a => a.Id).ToArray()), ReferenceAt(second, artifacts.Select(a => a.Id).ToArray()), conclusions[conclusion.Selected].Id, recommendations[recommendation.Selected].Id, note.Text)));
             });
         }
     }
+
+    private OptionButton ChooseReference(Container parent, string label, string[] labels) =>
+        Choose(parent, label, new[] { L("Choisir une référence", "Choose a reference") }.Concat(labels).ToArray());
+
+    private static string? ReferenceAt(OptionButton choice, string[] ids) =>
+        choice.Selected > 0 && choice.Selected <= ids.Length ? ids[choice.Selected - 1] : null;
 
     private void Submit(CampaignAction action)
     {
