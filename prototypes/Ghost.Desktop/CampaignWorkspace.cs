@@ -283,7 +283,8 @@ public partial class CampaignWorkspace : Control
     private void Board()
     {
         var recommended = _campaign.RecommendedMission();
-        var start = Section("GHOST HQ / GENESIS");
+        var start = Section("GHOST HQ / THE INVISIBLE WAR");
+        start.AddChild(Text("CHAPTER I / GENESIS / 2026", 13, Muted));
         AddSignalMark(start);
         start.AddChild(Text(SignalExperience.Hook(recommended.MissionId ?? _mission, _french), 26, Ink));
         if (recommended.MissionId is { } target)
@@ -301,16 +302,14 @@ public partial class CampaignWorkspace : Control
         Action(dossierRow, L("Réglages", "Settings"), () => ShowPage("Settings"));
         Action(dossierRow, L("Sauvegarde", "Recovery"), () => ShowPage("Recovery"));
         Action(dossier, L("Importer ma progression Genesis", "Import my Genesis progress"), ImportLegacy);
-        foreach (var m in _campaign.Missions())
+        foreach (var file in SignalStory.Dossiers(_campaign, _french))
         {
-            var card = Section($"{m.Mandate.Id} / {m.Mandate.Title}");
-            card.AddChild(Text(SignalExperience.Hook(m.Mandate.Id, _french), _fontSize, Ink));
-            card.AddChild(Text($"{(m.Unlocked ? m.Phase.ToString() : "Locked")}  |  {m.Experience} XP", 12, Muted));
-            Action(card, m.Unlocked ? "Open mandate" : "Locked", () =>
-            {
-                _mission = m.Mandate.Id;
-                ShowPage("Workspace");
-            }, !m.Unlocked);
+            var card = Section($"{file.MissionId} / {file.Title}");
+            if (file.Hook is { } hook) card.AddChild(Text(hook, _fontSize, Ink));
+            card.AddChild(Text(file.Completed ? L("MANDAT VALIDÉ", "MANDATE VALIDATED") :
+                file.Available ? L("AUTORISATION ACCORDÉE", "AUTHORIZATION GRANTED") : L("ACCÈS RESTREINT", "RESTRICTED ACCESS"), 12, Muted));
+            if (file.Available)
+                Action(card, L("Ouvrir le dossier", "Open dossier"), () => { _mission = file.MissionId; ShowPage("Workspace"); });
         }
     }
 
@@ -395,14 +394,14 @@ public partial class CampaignWorkspace : Control
         var organization = _campaign.Organization();
         var intro = Section(organization.Name + " / fictional partner");
         intro.AddChild(Text(organization.Description, _fontSize, Muted));
-        var messages = _campaign.Inbox();
-        var card = Section($"Operations inbox / {messages.Count(m => !m.Read)} unread");
+        var messages = SignalStory.Messages(_campaign, _french);
+        var card = Section(L("Canal de communications", "Operations communications") + $" / {messages.Count(m => !m.Read)}");
         foreach (var message in messages.Reverse())
         {
-            var row = Section($"{(message.Read ? "READ" : "NEW")} / {message.Sender} / {message.Subject}");
+            var row = Section($"{(message.Read ? L("LU", "READ") : L("NOUVEAU", "NEW"))} / {message.Sender} / {message.Subject}");
             row.AddChild(Text(message.Body, _fontSize, Ink));
             if (!message.Read)
-                Action(row, "Mark read", () =>
+                Action(row, L("Accuser réception", "Acknowledge receipt"), () =>
                 {
                     Apply(new(message.Id[..6], CampaignActionKind.ReadMessage, Target: message.Id));
                     ShowPage("Inbox");
@@ -411,10 +410,10 @@ public partial class CampaignWorkspace : Control
         var choices = _campaign.FollowUpChoices();
         if (choices.Count > 0)
         {
-            var followup = Section("Follow-up planning");
-            followup.AddChild(Text("Record one preference. It does not change the mission score.", _fontSize, Muted));
+            var followup = Section(L("Décision de suivi", "Follow-up decision"));
+            followup.AddChild(Text(L("Choisis la priorité du suivi. Cette décision ne change pas ta note.", "Choose the follow-up priority. This decision does not change your score."), _fontSize, Muted));
             foreach (var choice in choices)
-                Action(followup, choice.Label, () => Confirm("Record this follow-up priority?", () =>
+                Action(followup, SignalStory.ChoiceLabel(choice, _french), () => Confirm(L("Confirmer cette priorité ?", "Confirm this priority?"), () =>
                 {
                     Apply(new("GEN-05", CampaignActionKind.NarrativeDecision, Target: choice.Id));
                     ShowPage("Inbox");
@@ -640,8 +639,24 @@ public partial class CampaignWorkspace : Control
         card.AddChild(Text($"{score.Score}/100", 32, Accent));
         card.AddChild(Text($"Objectives {score.Objectives}/50   Evidence {score.Evidence}/30   Report {score.Report}/20", _fontSize, Ink));
         card.AddChild(Text(score.Feedback, _fontSize, Ink));
-        if (score.Passed && _campaign.Missions().Any(m => m.Unlocked && m.Experience == 0))
-            PrimaryAction(card, L("Opération suivante →", "Next operation →"), OpenOperations);
+        if (score.Passed)
+        {
+            if (SignalStory.Debrief(_campaign, _mission, _french) is { } message)
+            {
+                var closing = Section("COMMS / " + message.Sender + " / " + message.Subject);
+                closing.AddChild(Text(message.Body, _fontSize, Ink));
+                if (!message.Read)
+                    Action(closing, L("Accuser réception", "Acknowledge receipt"), () =>
+                    {
+                        Apply(new(_mission, CampaignActionKind.ReadMessage, Target: message.Id));
+                        ShowPage("Debrief");
+                    });
+                if (_campaign.Missions().Any(m => m.Unlocked && m.Experience == 0))
+                    PrimaryAction(closing, L("Opération suivante →", "Next operation →"), OpenOperations);
+                else if (_campaign.FollowUpChoices().Count > 0)
+                    PrimaryAction(closing, L("Décider de la suite →", "Decide the follow-up →"), () => ShowPage("Inbox"));
+            }
+        }
         Action(card, "Review with Echo", () => ShowPage("Echo Mentor"));
         Action(card, "Return to mission", () => ShowPage("Workspace"));
         Action(card, "Mission board", () => ShowPage("Mission Board"));
