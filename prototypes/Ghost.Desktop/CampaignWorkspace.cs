@@ -10,7 +10,7 @@ namespace Ghost.Desktop;
 public partial class CampaignWorkspace : Control
 {
     private GenesisCampaign _campaign = new();
-    private CampaignStore _store = null!;
+    private CampaignStore _store = null!, _legacyStore = null!;
     private VBoxContainer _page = null!, _scrollPage = null!, _terminalPage = null!;
     private ScrollContainer _contentScroll = null!;
     private Label _guideLabel = null!;
@@ -134,7 +134,8 @@ public partial class CampaignWorkspace : Control
         var footer = new HBoxContainer(); root.AddChild(footer);
         Action(footer, "Save / Sauvegarder", () => Confirm("Replace local campaign checkpoint?", Save));
         Action(footer, "Load / Charger", () => Confirm("Replace current campaign and discard unsaved edits?", Load));
-        _store = new CampaignStore(ProjectSettings.GlobalizePath("user://genesis-campaign"));
+        _store = new CampaignStore(ProjectSettings.GlobalizePath("user://signal-campaign"));
+        _legacyStore = new CampaignStore(ProjectSettings.GlobalizePath("user://genesis-campaign"));
         _ready = true;
         Resized += UpdateLayout;
         ShowPage("Mission Board");
@@ -299,6 +300,7 @@ public partial class CampaignWorkspace : Control
         Action(dossierRow, L("Acquis", "Skills"), () => ShowPage("Knowledge"));
         Action(dossierRow, L("Réglages", "Settings"), () => ShowPage("Settings"));
         Action(dossierRow, L("Sauvegarde", "Recovery"), () => ShowPage("Recovery"));
+        Action(dossier, L("Importer ma progression Genesis", "Import my Genesis progress"), ImportLegacy);
         foreach (var m in _campaign.Missions())
         {
             var card = Section($"{m.Mandate.Id} / {m.Mandate.Title}");
@@ -355,14 +357,17 @@ public partial class CampaignWorkspace : Control
         });
         }
         if (Active)
-            PrimaryAction(card, L("Reprendre l'opération →", "Resume operation →"), () => ShowPage(SignalExperience.PrimaryTool(_mission)));
+            PrimaryAction(card, L("Reprendre l'opération →", "Resume operation →"), () => ShowPage(guide.Next?.Tool ?? SignalExperience.PrimaryTool(_mission)));
         if (m.Phase == MissionPhase.Completed)
+        {
+        Action(card, L("Voir le bilan", "Review debrief"), () => ShowPage("Debrief"));
         Action(card, L("Rejouer le mandat", "Replay completed mandate"), () =>
         {
             if (Apply(Cmd(CampaignActionKind.Replay)).Success)
             { ClearDrafts(_mission); _terminalDraft = ""; _transcript.Clear(); _history.Clear(); _historyIndex = 0; }
             ShowPage("Workspace");
         }, m.Phase != MissionPhase.Completed);
+        }
         if (ActiveAtlas)
             Action(card, "Restart Atlas attempt", () => Confirm("Restart the active Atlas attempt and clear its observations?", () =>
             {
@@ -472,14 +477,41 @@ public partial class CampaignWorkspace : Control
         var card = Section(L("Ressources autorisées", "Authorized resources"));
         if (!Active) { card.AddChild(Text("Accept a mandate first.", _fontSize, Muted)); return; }
         var preview = Text(L("Sélectionne un document pour le lire.", "Select a resource."), _fontSize, Ink);
+        string? source = null;
+        Button? capture = null;
         if (_mission == "GEN-01")
+        {
             foreach (var file in new[] { "brief.txt", "notes.txt" })
-                Action(card, file, () => preview.Text = Apply(Cmd(CampaignActionKind.ReadDocument, file)).Message);
-        else if (_mission == "GEN-02") card.AddChild(Text("Use Network Atlas to inspect services.", _fontSize, Muted));
+                Action(card, file, () =>
+                {
+                    var result = Apply(Cmd(CampaignActionKind.ReadDocument, file));
+                    preview.Text = result.Message;
+                    source = result.Success ? (file == "brief.txt" ? "doc:brief" : "doc:notes") : null;
+                    if (capture is not null) capture.Disabled = source is null;
+                });
+        }
+        else if (_mission == "GEN-02")
+            Action(card, L("Ouvrir la topologie", "Open topology"), () => ShowPage("Network Atlas"));
         else
             foreach (var item in _campaign.Artifacts(_mission))
                 Action(card, $"{item.Id} / {item.Title}", () => preview.Text = Apply(Cmd(CampaignActionKind.InspectArtifact, item.Id)).Message);
-        card.AddChild(preview);
+        var readout = new PanelContainer(); readout.AddThemeStyleboxOverride("panel", Style(Color.FromHtml("#080D13")));
+        card.AddChild(readout); readout.AddChild(preview);
+        if (_mission == "GEN-01")
+        {
+            card.AddChild(Text(L("Consigne une observation sur le document sélectionné, sans inventer de faits.", "Record an observation about the selected document, without inventing facts."), 14, Muted));
+            var note = Field(card, L("Observation", "Observation"));
+            capture = new Button { Text = L("Joindre au journal des preuves", "Attach to evidence journal"), Disabled = true, CustomMinimumSize = new Vector2(0, 44) };
+            card.AddChild(capture);
+            capture.Pressed += () =>
+            {
+                if (source is not null && Apply(Cmd(CampaignActionKind.RecordEvidence, source, note.Text)).Success)
+                {
+                    ClearDrafts(_mission, "Files");
+                    ShowPage("Evidence Journal");
+                }
+            };
+        }
     }
 
     private void Network()
@@ -488,6 +520,7 @@ public partial class CampaignWorkspace : Control
         if (_mission != "GEN-02") { card.AddChild(Text("Network tools are available in Network Atlas.", _fontSize, Muted)); return; }
         card.AddChild(Text($"SIMULATED TOPOLOGY / T{_campaign.AtlasState().Tick:D4}", _fontSize, Accent));
         AddTopologyGraphic(card);
+        card.AddChild(Text($"{_campaign.Observations().Count} OBSERVATIONS  /  {_campaign.Events().Count} EVENTS", 14, Muted));
         foreach (var host in _campaign.Inventory())
         {
             var hostCard = Section($"{host.Name} / {host.VirtualAddress}");
@@ -601,7 +634,7 @@ public partial class CampaignWorkspace : Control
         card.AddChild(Text($"{score.Score}/100", 32, Accent));
         card.AddChild(Text($"Objectives {score.Objectives}/50   Evidence {score.Evidence}/30   Report {score.Report}/20", _fontSize, Ink));
         card.AddChild(Text(score.Feedback, _fontSize, Ink));
-        if (score.Passed)
+        if (score.Passed && _campaign.Missions().Any(m => m.Unlocked && m.Experience == 0))
             PrimaryAction(card, L("Opération suivante →", "Next operation →"), OpenOperations);
         Action(card, "Review with Echo", () => ShowPage("Echo Mentor"));
         Action(card, "Return to mission", () => ShowPage("Workspace"));
@@ -667,7 +700,9 @@ public partial class CampaignWorkspace : Control
 
     private void Recovery()
     {
-        var card = Section("Local campaign checkpoint");
+        var card = Section("SIGNAL / " + L("Sauvegarde locale", "Local checkpoint"));
+        card.AddChild(Text(L("Les sauvegardes SIGNAL sont indépendantes de Genesis. L’importation lit l’ancien fichier sans le modifier.", "SIGNAL saves are independent from Genesis. Import reads the old file without changing it."), _fontSize, Ink));
+        Action(card, L("Importer ma progression Genesis", "Import my Genesis progress"), ImportLegacy);
         card.AddChild(Text("Load the primary valid checkpoint or its previous valid backup. The current campaign is preserved if both fail.", _fontSize, Ink));
         Action(card, "Save", () => Confirm("Replace local campaign checkpoint?", Save));
         Action(card, "Load", () => Confirm("Replace current campaign and discard unsaved edits?", Load));
@@ -681,13 +716,17 @@ public partial class CampaignWorkspace : Control
         UpdateContext();
     }
 
-    private void Load()
+    private void ImportLegacy() => Confirm(L("Importer la progression Genesis et remplacer la session SIGNAL en mémoire ?", "Import Genesis progress and replace the in-memory SIGNAL session?"), () => LoadFrom(_legacyStore, true));
+
+    private void Load() => LoadFrom(_store, false);
+
+    private void LoadFrom(CampaignStore store, bool imported)
     {
-        if (!_store.Load(out var restored, out var backup) || restored is null)
+        if (!store.Load(out var restored, out var backup) || restored is null)
         { _status.Text = "No valid checkpoint; current campaign preserved."; return; }
-        _campaign = restored; _desktop.Reset(); _terminalDraft = ""; _dirty = false; _draftFields.Clear(); _draftChoices.Clear(); _transcript.Clear(); _history.Clear(); _historyIndex = 0;
-        _mission = _campaign.Missions().FirstOrDefault(m => m.Phase == MissionPhase.Active)?.Mandate.Id ?? "GEN-01";
-        _status.Text = backup ? "Previous valid checkpoint restored." : "Campaign restored.";
+        _campaign = restored; _desktop.Reset(); _terminalDraft = ""; _dirty = imported; _draftFields.Clear(); _draftChoices.Clear(); _transcript.Clear(); _history.Clear(); _historyIndex = 0;
+        _mission = _campaign.RecommendedMission().MissionId ?? "GEN-01";
+        _status.Text = imported ? L("Progression importée. Sauvegarde dans SIGNAL pour la conserver.", "Progress imported. Save in SIGNAL to keep it.") : backup ? "Previous valid checkpoint restored." : "Campaign restored.";
         ShowPage("Mission Board");
     }
 
