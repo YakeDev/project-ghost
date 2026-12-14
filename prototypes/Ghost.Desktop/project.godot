@@ -1,8 +1,8 @@
 config_version=5
 
 [application]
-config/name="GHOST // Genesis Spike"
-run/main_scene="res://Main.tscn"
+config/name="GHOST // Genesis Alpha Preview"
+run/main_scene="res://CampaignWorkspace.tscn"
 config/features=PackedStringArray("4.8", "C#", "GL Compatibility")
 
 [display]

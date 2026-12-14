@@ -1,5 +1,23 @@
 using Ghost.Core.Terminal;
 
+if (args.Contains("--campaign", StringComparer.Ordinal))
+{
+    Ghost.ConsolePrototype.CampaignConsole.Run();
+    return;
+}
+
+if (args.Contains("--world", StringComparer.Ordinal))
+{
+    Ghost.ConsolePrototype.WorldConsole.Run();
+    return;
+}
+
+if (args.Contains("--genesis", StringComparer.Ordinal))
+{
+    Ghost.ConsolePrototype.GenesisConsole.Run();
+    return;
+}
+
 var terminal = new VirtualTerminal();
 Console.WriteLine("GHOST // Genesis — terminal spike v0.0.1");
 Console.WriteLine("OFFLINE / SIMULATION — synthetic files only");

@@ -5,6 +5,7 @@ New-Item -ItemType Directory -Path $logDir -Force | Out-Null
 $log = Join-Path $logDir ("verify-" + (Get-Date -Format "yyyyMMdd-HHmmss") + "-" + [Guid]::NewGuid().ToString("N").Substring(0,8) + ".txt")
 Start-Transcript -Path $log | Out-Null
 try {
+    if ($ExportWindows -or $ExportAndroid) { throw "Spike exports retired on this branch; use publish-alpha.ps1." }
     Assert-GhostSdk
     Invoke-GhostNative -Program dotnet -Arguments @("--info")
     Test-GhostCore
@@ -16,9 +17,7 @@ try {
     $exe = Resolve-GhostGodot -Godot $Godot
     Build-GhostClient
     Invoke-GhostNative -Program $exe -Arguments @("--headless","--editor","--path",$script:GhostProject,"--import")
-    Invoke-GhostNative -Program $exe -Arguments @("--headless","--path",$script:GhostProject,"--quit-after","30")
-    if ($ExportWindows) { Export-GhostSpike -Platform windows -Godot $exe }
-    if ($ExportAndroid) { Export-GhostSpike -Platform android -Godot $exe }
+    Invoke-GhostNative -Program $exe -Arguments @("--headless","--path",$script:GhostProject,"--quit-after","30","res://Main.tscn")
     Write-Host "Commands completed. Inspect logs and test manually on the target device."
 }
 finally {

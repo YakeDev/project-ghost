@@ -51,39 +51,5 @@ function Build-GhostClient {
 }
 
 function Export-GhostSpike {
-    param([ValidateSet("windows","android")][string]$Platform, [string]$Godot = "")
-    $exe = Resolve-GhostGodot -Godot $Godot
-    Test-GhostCore
-    Build-GhostClient
-    Invoke-GhostNative -Program $exe -Arguments @("--headless","--editor","--path",$script:GhostProject,"--import")
-    $stamp = (Get-Date -Format "yyyyMMdd-HHmmss") + "-" + ([Guid]::NewGuid().ToString("N").Substring(0,8))
-    $folder = Join-Path $script:GhostRoot "artifacts/spike/$Platform/$stamp"
-    New-Item -ItemType Directory -Path $folder -Force | Out-Null
-    if ($Platform -eq "windows") { $preset = "Windows Spike"; $name = "Ghost.exe" }
-    else { $preset = "Android Spike"; $name = "Ghost.apk" }
-    $target = Join-Path $folder $name
-    Invoke-GhostNative -Program $exe -Arguments @("--headless","--path",$script:GhostProject,"--export-debug",$preset,$target)
-    if (!(Test-Path -LiteralPath $target -PathType Leaf) -or (Get-Item -LiteralPath $target).Length -eq 0) {
-        throw "Expected export missing or empty: $target"
-    }
-    # This marker records the command result only, not device acceptance.
-    $commit = "unknown"
-    $dirty = $true
-    if (Get-Command git -ErrorAction SilentlyContinue) {
-        $revision = & git -C $script:GhostRoot rev-parse HEAD
-        if ($LASTEXITCODE -eq 0) { $commit = "$revision" }
-        $changes = & git -C $script:GhostRoot status --porcelain
-        if ($LASTEXITCODE -eq 0) { $dirty = [bool]$changes }
-    }
-    @{
-        platform = $Platform
-        artifact = $name
-        commit = $commit
-        workingTreeDirty = $dirty
-        createdUtc = [DateTime]::UtcNow.ToString("o")
-        configuration = "debug-spike"
-        deviceValidated = $false
-    } | ConvertTo-Json | Set-Content -LiteralPath (Join-Path $folder "export-info.json") -Encoding UTF8
-    Write-Host "Export exists: $target"
-    Write-Host "Install and test on the target device before validation."
+    throw "Spike exports are retired on this branch. Use scripts/publish-alpha.ps1 for campaign previews, or the P01 branch for the old spike."
 }

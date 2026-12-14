@@ -8,4 +8,5 @@
   <ItemGroup>
     <ProjectReference Include="../../src/Ghost.Core/Ghost.Core.csproj" />
   </ItemGroup>
+  <ItemGroup><Compile Include="../Ghost.Console/CampaignStore.cs" Link="CampaignStore.cs" /></ItemGroup>
 </Project>

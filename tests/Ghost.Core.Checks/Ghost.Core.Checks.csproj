@@ -8,4 +8,6 @@
   </PropertyGroup>
   <ItemGroup><ProjectReference Include="../../src/Ghost.Core/Ghost.Core.csproj" /></ItemGroup>
   <ItemGroup><Compile Include="../../prototypes/Ghost.Desktop/SessionStore.cs" Link="SessionStore.cs" /></ItemGroup>
+  <ItemGroup><Compile Include="../../prototypes/Ghost.Console/GenesisStore.cs" Link="GenesisStore.cs" /></ItemGroup>
+  <ItemGroup><Compile Include="../../prototypes/Ghost.Console/CampaignStore.cs" Link="CampaignStore.cs" /></ItemGroup>
 </Project>
