@@ -16,6 +16,8 @@ public partial class CampaignWorkspace : Control
     private string _mission = "GEN-01", _view = "Mission Board";
     private readonly Queue<string> _transcript = new();
     private readonly List<string> _history = new();
+    private readonly Dictionary<string, string> _draftFields = new(StringComparer.Ordinal);
+    private readonly Dictionary<string, int> _draftChoices = new(StringComparer.Ordinal);
     private int _historyIndex;
     private int _fontSize = 16;
     private int _terminalTheme;
@@ -132,7 +134,7 @@ public partial class CampaignWorkspace : Control
         Action(card, "Replay completed mandate", () =>
         {
             if (Apply(Cmd(CampaignActionKind.Replay)).Success)
-            { _transcript.Clear(); _history.Clear(); _historyIndex = 0; }
+            { ClearDrafts(_mission); _transcript.Clear(); _history.Clear(); _historyIndex = 0; }
             ShowPage("Workspace");
         }, m.Phase != MissionPhase.Completed);
         Action(card, "Request hint", () => _status.Text = _campaign.Hint(_mission) ?? "No hint available.", !Active);
@@ -253,7 +255,10 @@ public partial class CampaignWorkspace : Control
             {
                 if (choice.Selected < 0 || choice.Selected >= sources.Length) return;
                 if (Apply(Cmd(CampaignActionKind.RecordEvidence, sources[choice.Selected], note.Text)).Success)
+                {
+                    ClearDrafts(_mission, "Evidence Journal");
                     ShowPage("Evidence Journal");
+                }
             }, !ActiveFirst || sources.Length == 0);
         }
         else if (_mission == "GEN-02")
@@ -304,7 +309,9 @@ public partial class CampaignWorkspace : Control
 
     private void Submit(CampaignAction action)
     {
-        if (Apply(action).Success) ShowPage("Debrief");
+        if (!Apply(action).Success) return;
+        if (Selected().Phase == MissionPhase.Completed) ClearDrafts(_mission, "Report Desk");
+        ShowPage("Debrief");
     }
 
     private void Debrief()
@@ -356,7 +363,7 @@ public partial class CampaignWorkspace : Control
     {
         if (!_store.Load(out var restored, out var backup) || restored is null)
         { _status.Text = "No valid checkpoint; current campaign preserved."; return; }
-        _campaign = restored; _dirty = false; _transcript.Clear(); _history.Clear(); _historyIndex = 0;
+        _campaign = restored; _dirty = false; _draftFields.Clear(); _draftChoices.Clear(); _transcript.Clear(); _history.Clear(); _historyIndex = 0;
         _mission = _campaign.Missions().FirstOrDefault(m => m.Phase == MissionPhase.Active)?.Mandate.Id ?? "GEN-01";
         _status.Text = backup ? "Previous valid checkpoint restored." : "Campaign restored.";
         ShowPage("Mission Board");
@@ -398,7 +405,11 @@ public partial class CampaignWorkspace : Control
     {
         parent.AddChild(Text(label, _fontSize, Ink));
         var input = new LineEdit { MaxLength = 1000, CustomMinimumSize = new Vector2(0, 48) };
-        input.AddThemeFontSizeOverride("font_size", _fontSize); parent.AddChild(input); return input;
+        input.AddThemeFontSizeOverride("font_size", _fontSize);
+        var key = $"{_mission}/{_view}/{label}";
+        if (_draftFields.TryGetValue(key, out var draft)) input.Text = draft;
+        input.TextChanged += value => _draftFields[key] = value;
+        parent.AddChild(input); return input;
     }
 
     private OptionButton Choose(Container parent, string label, string[] options)
@@ -406,7 +417,23 @@ public partial class CampaignWorkspace : Control
         parent.AddChild(Text(label, _fontSize, Ink));
         var choice = new OptionButton { CustomMinimumSize = new Vector2(0, 48) };
         foreach (var option in options) choice.AddItem(option);
+        if (_view == "Report Desk")
+        {
+            var key = $"{_mission}/{_view}/{label}";
+            if (_draftChoices.TryGetValue(key, out var index) && index >= 0 && index < options.Length)
+                choice.Select(index);
+            choice.ItemSelected += index => _draftChoices[key] = (int)index;
+        }
         parent.AddChild(choice); return choice;
+    }
+
+    private void ClearDrafts(string mission, string? page = null)
+    {
+        var prefix = mission + "/" + (page is null ? "" : page + "/");
+        foreach (var key in _draftFields.Keys.Where(k => k.StartsWith(prefix, StringComparison.Ordinal)).ToArray())
+            _draftFields.Remove(key);
+        foreach (var key in _draftChoices.Keys.Where(k => k.StartsWith(prefix, StringComparison.Ordinal)).ToArray())
+            _draftChoices.Remove(key);
     }
 
     private static StyleBoxFlat Style(Color color) => new()
