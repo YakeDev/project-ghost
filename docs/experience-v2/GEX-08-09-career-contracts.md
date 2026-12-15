@@ -1,0 +1,12 @@
+# GEX-08 / GEX-09 — Career and side contracts (increment 1)
+2026-12-14
+
+The native operator dossier now projects five skill levels from validated in-game outcomes and shows foundation readiness for the six canon specialization paths. Levels 0/1/2/3 correspond to no passed assessment and highest passed Guided/Standard/Expert difficulty respectively. Existing campaign rank and XP are unchanged. This is neither professional certification nor an unlocked specialist training campaign.
+
+Two fictional optional casework contracts are now playable from the Career/Knowledge page. Availability derives from validated prerequisite mandates; work is allowed only between main operations. Each contract requires actual inspection actions for its authorized sources and a documented resolution. A completed contract awards 25 separate reputation points exactly once; failed resolutions do not award reputation. No currency, purchase, external action, or new authority. The contract UI currently mixes localized labels with English source text and options.
+
+Two new action kinds (InspectContract, ResolveContract) are appended to CampaignActionKind, with strict target validation, prerequisite binding, duplicate rejection and replay through the existing typed journal. Existing checkpoints without the new actions remain readable by this revision. Older executable versions cannot restore a SIGNAL checkpoint containing the new action kinds; keep the independent original Genesis save and do not downgrade or overwrite newer SIGNAL progress using older clients. The JSON envelope remains version 1; no migration to a new envelope was attempted.
+
+Eight additional written checks (257 total) cover foundation progression, locked contracts, required inspection, invalid decisions, unique rewards, unchanged main XP, and checkpoint replay. Code not compiled or executed in this environment; no Godot binary or .NET CLI is installed. No hosted CI or merge.
+
+Next acceptance: compile both solution and native client, run all checks, start Godot, inspect Career from a fresh campaign and imported progression; play a contract between operations, save/reload and verify reputation and read state. Validate navigation and text sizing. Remaining: deeper specialist missions, more varied optional casework, meaningful branching outcomes, full localization, richer actual scenarios, sound/animation and performance/device tests.

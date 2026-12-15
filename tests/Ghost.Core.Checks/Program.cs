@@ -674,5 +674,167 @@ StorageCheck("onboarding expert has no detailed steps", () =>
     onboarding.Apply(new("GEN-02", CampaignActionKind.Accept, Difficulty.Expert)).Success &&
     MissionOnboarding.Build(onboarding, "GEN-02") is { Detailed: false, Next: null });
 
+
+StorageCheck("SIGNAL headquarters and operational stages", () =>
+    SignalExperience.StageFor("Mission Board") == SignalStage.Headquarters &&
+    SignalExperience.StageFor("Workspace") == SignalStage.Operations &&
+    SignalExperience.StageFor("Debrief") == SignalStage.Operations);
+StorageCheck("SIGNAL tools remain in workstation", () =>
+    new[] { "Terminal", "Files", "Network Atlas", "Event Viewer", "Evidence Journal", "Report Desk", "Echo Mentor", "Inbox" }
+        .All(v => SignalExperience.StageFor(v) == SignalStage.Workstation));
+StorageCheck("SIGNAL First Contact tool selection", () =>
+    SignalExperience.PrimaryTool("GEN-01") == "Terminal" &&
+    SignalExperience.ToolsFor("GEN-01").Contains("Files") && !SignalExperience.ToolsFor("GEN-01").Contains("Network Atlas"));
+StorageCheck("SIGNAL Atlas tool selection", () =>
+    SignalExperience.PrimaryTool("GEN-02") == "Network Atlas" &&
+    SignalExperience.ToolsFor("GEN-02").Contains("Event Viewer") && SignalExperience.ToolsFor("GEN-02").Contains("Terminal"));
+StorageCheck("SIGNAL investigation tool selection", () =>
+    new[] { "GEN-03", "GEN-04", "GEN-05" }.All(id => SignalExperience.PrimaryTool(id) == "Files" &&
+        SignalExperience.ToolsFor(id).Contains("Report Desk") && SignalExperience.ToolsFor(id).Contains("Terminal")));
+StorageCheck("SIGNAL tool catalog references existing apps", () =>
+    new[] { "GEN-01", "GEN-02", "GEN-03", "GEN-04", "GEN-05" }.All(id =>
+        SignalExperience.ToolsFor(id).Distinct().Count() == SignalExperience.ToolsFor(id).Count &&
+        SignalExperience.ToolsFor(id).All(v => WorkspaceNavigation.Apps.Any(a => a.Name == v))));
+StorageCheck("SIGNAL all mission transmissions bilingual", () =>
+    new[] { "GEN-01", "GEN-02", "GEN-03", "GEN-04", "GEN-05" }.All(id =>
+        SignalExperience.Hook(id, true) != SignalExperience.Hook(id, false) &&
+        SignalExperience.Transmission(id, true).Length > 0 &&
+        SignalExperience.Transmission(id, true) != SignalExperience.Transmission(id, false)));
+StorageCheck("SIGNAL presentation does not mutate campaign", () =>
+{
+    var count = onboarding.Checkpoint().Actions.Length;
+    _ = SignalExperience.ToolsFor("GEN-01");
+    _ = SignalExperience.Transmission("GEN-01", true);
+    return onboarding.Checkpoint().Actions.Length == count;
+});
+
+
+var storyCampaign = new GenesisCampaign();
+StorageCheck("story hides locked dossiers and hooks", () =>
+{
+    var dossiers = SignalStory.Dossiers(storyCampaign);
+    return dossiers.Count == 5 && dossiers.Count(d => d.Available) == 1 &&
+        dossiers.Where(d => !d.Available).All(d => d.Hook is null && d.Title == "Dossier classifié");
+});
+StorageCheck("story respects availability of first transmission", () =>
+    SignalStory.Messages(storyCampaign).Single() is { Id: "GEN-01-brief", Read: false } &&
+    SignalStory.Debrief(storyCampaign, "GEN-01") is null);
+StorageCheck("story locale preserves existing message identifiers", () =>
+    SignalStory.Messages(storyCampaign).Select(m => (m.Id, m.Read))
+        .SequenceEqual(storyCampaign.Inbox().Select(m => (m.Id, m.Read))) &&
+    SignalStory.Messages(storyCampaign).Single().Body != SignalStory.Messages(storyCampaign, false).Single().Body);
+StorageCheck("story acknowledgement persists across presentation languages", () =>
+    storyCampaign.Apply(new("GEN-01", CampaignActionKind.ReadMessage, Target: "GEN-01-brief")).Success &&
+    SignalStory.Messages(storyCampaign).Single().Read &&
+    SignalStory.Messages(storyCampaign, false).Single().Read);
+StorageCheck("story completion unlocks next narrative dossier", () =>
+{
+    var dossiers = SignalStory.Dossiers(onboarding);
+    return dossiers[0].Completed && dossiers[1].Available && dossiers[1].Hook is not null &&
+        dossiers.Skip(2).All(d => !d.Available && d.Hook is null) &&
+        SignalStory.Debrief(onboarding, "GEN-01") is not null &&
+        SignalStory.Debrief(onboarding, "GEN-02") is null;
+});
+StorageCheck("story projection does not modify save journal", () =>
+{
+    var count = onboarding.Checkpoint().Actions.Length;
+    _ = SignalStory.Dossiers(onboarding);
+    _ = SignalStory.Messages(onboarding);
+    _ = SignalStory.Debrief(onboarding, "GEN-01");
+    return count == onboarding.Checkpoint().Actions.Length;
+});
+StorageCheck("story projection reconstructs from same checkpoint", () =>
+    CampaignCodec.TryDecode(CampaignCodec.Encode(onboarding), out var restoredStory) && restoredStory is not null &&
+    SignalStory.Messages(onboarding).SequenceEqual(SignalStory.Messages(restoredStory)) &&
+    SignalStory.Dossiers(onboarding).SequenceEqual(SignalStory.Dossiers(restoredStory)));
+
+
+var shellCampaign = new GenesisCampaign();
+StorageCheck("operations shell unavailable without active mandate", () =>
+    OperationsShell.Execute(shellCampaign, "GEN-01", "help").Status == TerminalStatus.PermissionDenied);
+StorageCheck("operations shell first contact identity and provenance", () =>
+    shellCampaign.Apply(new("GEN-01", CampaignActionKind.Accept, Difficulty.Guided)).Success &&
+    OperationsShell.Execute(shellCampaign, "GEN-01", "whoami").Output == "operator" &&
+    OperationsShell.Execute(shellCampaign, "GEN-01", "cat brief.txt").SourceId == "doc:brief" &&
+    shellCampaign.FirstState().ConsultedSources.Contains("doc:brief"));
+StorageCheck("operations shell refuses cross-mandate and compound inputs", () =>
+    !OperationsShell.Execute(shellCampaign, "GEN-02", "hosts").IsSuccess &&
+    !OperationsShell.Execute(shellCampaign, "GEN-01", "pwd; ls").IsSuccess &&
+    !OperationsShell.Execute(shellCampaign, "GEN-01", "pwd\nls").IsSuccess);
+StorageCheck("operations shell advances into Atlas through existing mandate rules", () =>
+    shellCampaign.Apply(new("GEN-01", CampaignActionKind.RecordEvidence, Target: "doc:brief", Note: "Synthetic observation.")).Success &&
+    shellCampaign.Apply(new("GEN-01", CampaignActionKind.SubmitFirst, FirstReport: Report("E01"))).Success &&
+    shellCampaign.Apply(new("GEN-02", CampaignActionKind.Accept, Difficulty.Standard)).Success);
+StorageCheck("operations shell inventories only authorized hosts", () =>
+    OperationsShell.Execute(shellCampaign, "GEN-02", "hosts").IsSuccess &&
+    !OperationsShell.Execute(shellCampaign, "GEN-02", "services private").IsSuccess &&
+    !OperationsShell.Execute(shellCampaign, "GEN-02", "observe private-service").IsSuccess);
+StorageCheck("operations shell records real virtual observation once per tick", () =>
+{
+    var service = shellCampaign.Inventory().SelectMany(h => shellCampaign.ServicesFor(h.Id)).First();
+    var before = shellCampaign.Checkpoint().Actions.Length;
+    return OperationsShell.Execute(shellCampaign, "GEN-02", "observe " + service.Id).IsSuccess &&
+        OperationsShell.Execute(shellCampaign, "GEN-02", "observe " + service.Id).IsSuccess &&
+        shellCampaign.Observations().Count == 1 && shellCampaign.Checkpoint().Actions.Length == before + 1;
+});
+StorageCheck("operations shell logical clock persists through checkpoint", () =>
+    OperationsShell.Execute(shellCampaign, "GEN-02", "advance").IsSuccess &&
+    OperationsShell.Execute(shellCampaign, "GEN-02", "clock").Output == "T0001" &&
+    CampaignCodec.TryDecode(CampaignCodec.Encode(shellCampaign), out var restoredShell) &&
+    restoredShell is not null && restoredShell.AtlasState().Tick == 1 &&
+    restoredShell.Observations().SequenceEqual(shellCampaign.Observations()));
+StorageCheck("operations shell inspection commands do not mutate journal", () =>
+{
+    var count = shellCampaign.Checkpoint().Actions.Length;
+    return OperationsShell.Execute(shellCampaign, "GEN-02", "events").IsSuccess &&
+        OperationsShell.Execute(shellCampaign, "GEN-02", "observations").IsSuccess &&
+        shellCampaign.Checkpoint().Actions.Length == count;
+});
+StorageCheck("operations shell refuses unsupported host commands", () =>
+    !OperationsShell.Execute(shellCampaign, "GEN-02", "curl example.com").IsSuccess &&
+    !OperationsShell.Execute(shellCampaign, "GEN-02", "observe 192.0.2.20").IsSuccess &&
+    !OperationsShell.Execute(shellCampaign, "GEN-02", new string('x', 257)).IsSuccess);
+
+
+var careerCampaign = new GenesisCampaign();
+StorageCheck("career starts with no skill levels or reputation", () =>
+{
+    var career = Ghost.Core.Intelligence.CareerEngine.Build(careerCampaign);
+    return career.Skills.All(s => s.Level == 0) && career.Reputation == 0 && career.Tracks.Count == 6;
+});
+StorageCheck("contracts are locked before prerequisite", () =>
+    careerCampaign.Contracts().All(c => !c.Available && c.Sources.Count == 0) &&
+    !careerCampaign.Apply(new("GEN-01", CampaignActionKind.InspectContract, Target: "CTR-01:manifest")).Success);
+StorageCheck("career skill and contract availability derive from validated mandate", () =>
+    careerCampaign.Apply(new("GEN-01", CampaignActionKind.Accept, Difficulty.Guided)).Success &&
+    careerCampaign.ExecuteFirstTerminal("cat brief.txt").IsSuccess &&
+    careerCampaign.Apply(new("GEN-01", CampaignActionKind.RecordEvidence, Target: "doc:brief", Note: "Synthetic observation.")).Success &&
+    careerCampaign.Apply(new("GEN-01", CampaignActionKind.SubmitFirst, FirstReport: Report("E01"))).Success &&
+    Ghost.Core.Intelligence.CareerEngine.Build(careerCampaign).Skills[0].Level == 1 &&
+    careerCampaign.Contracts()[0].Available && !careerCampaign.Contracts()[1].Available);
+StorageCheck("contract cannot resolve without inspecting evidence", () =>
+    !careerCampaign.Apply(new("GEN-01", CampaignActionKind.ResolveContract, Target: "CTR-01:hold")).Success &&
+    !careerCampaign.Apply(new("GEN-02", CampaignActionKind.InspectContract, Target: "CTR-01:manifest")).Success);
+StorageCheck("contract inspections are authorized and non-duplicable", () =>
+    careerCampaign.Apply(new("GEN-01", CampaignActionKind.InspectContract, Target: "CTR-01:manifest")).Success &&
+    !careerCampaign.Apply(new("GEN-01", CampaignActionKind.InspectContract, Target: "CTR-01:manifest")).Success &&
+    careerCampaign.Apply(new("GEN-01", CampaignActionKind.InspectContract, Target: "CTR-01:receipt")).Success);
+StorageCheck("contract wrong decision rejected and valid resolution earns reputation once", () =>
+    !careerCampaign.Apply(new("GEN-01", CampaignActionKind.ResolveContract, Target: "CTR-01:close")).Success &&
+    careerCampaign.Apply(new("GEN-01", CampaignActionKind.ResolveContract, Target: "CTR-01:hold")).Success &&
+    !careerCampaign.Apply(new("GEN-01", CampaignActionKind.ResolveContract, Target: "CTR-01:hold")).Success &&
+    Ghost.Core.Intelligence.CareerEngine.Build(careerCampaign).Reputation == 25 &&
+    careerCampaign.Experience == 100);
+StorageCheck("career and contracts reconstruct from extended checkpoint", () =>
+    CampaignCodec.TryDecode(CampaignCodec.Encode(careerCampaign), out var restoredCareer) &&
+    restoredCareer is not null && restoredCareer.Contracts()[0].Completed &&
+    restoredCareer.Contracts()[0].Inspected.SequenceEqual(careerCampaign.Contracts()[0].Inspected) &&
+    Ghost.Core.Intelligence.CareerEngine.Build(restoredCareer).Reputation == 25 &&
+    restoredCareer.Experience == careerCampaign.Experience);
+StorageCheck("contract actions rejected during active main operation", () =>
+    careerCampaign.Apply(new("GEN-02", CampaignActionKind.Accept, Difficulty.Standard)).Success &&
+    !careerCampaign.Apply(new("GEN-01", CampaignActionKind.InspectContract, Target: "CTR-01:receipt")).Success &&
+    careerCampaign.Contracts().All(c => !c.Available));
+
 Console.WriteLine($"{checks - failures}/{checks} checks passed.");
 return failures == 0 ? 0 : 1;
