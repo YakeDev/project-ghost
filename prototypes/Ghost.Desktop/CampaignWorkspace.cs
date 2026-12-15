@@ -219,7 +219,8 @@ public partial class CampaignWorkspace : Control
         _dockScroll.Visible = workstation && layout != WorkspaceLayout.Compact;
         _navigation.Visible = workstation && layout == WorkspaceLayout.Compact;
         _sideScroll.Visible = workstation && layout == WorkspaceLayout.Wide;
-        _taskScroll.Visible = workstation;
+        // The icon dock or compact selector already exposes tools. Reserve height for investigations.
+        _taskScroll.Visible = false;
     }
 
     private void RefreshNavigation()
@@ -449,6 +450,9 @@ public partial class CampaignWorkspace : Control
         {
             1 => ("#080D09", "#A9E6AC"), 2 => ("#15191F", "#DCE3EA"), _ => ("#0B111A", "#E8F0F5")
         };
+        var telemetry = Text("", 12, Muted);
+        telemetry.AddThemeFontOverride("font", mono);
+        card.AddChild(telemetry);
         var panel = new PanelContainer();
         panel.AddThemeStyleboxOverride("panel", Style(Color.FromHtml(colors.Item1)));
         panel.SizeFlagsVertical = SizeFlags.ExpandFill;
@@ -459,7 +463,11 @@ public partial class CampaignWorkspace : Control
         log.AddThemeFontSizeOverride("normal_font_size", _fontSize);
         log.AddThemeColorOverride("default_color", Color.FromHtml(colors.Item2));
         panel.AddChild(log);
-        void Refresh() => log.Text = "GHOST / OFFLINE / SIMULATION\nType help for available commands.\n\n" + string.Join("\n\n", _transcript);
+        void Refresh()
+        {
+            telemetry.Text = ShellTelemetry();
+            log.Text = "GHOST / OFFLINE / SIMULATION\nType help for available commands.\n\n" + string.Join("\n\n", _transcript);
+        }
         Refresh();
         var commandRow = new HBoxContainer(); card.AddChild(commandRow);
         var prompt = Text("operator@ghost:~$", 14, Accent); prompt.AddThemeFontOverride("font", mono); commandRow.AddChild(prompt);
@@ -489,6 +497,13 @@ public partial class CampaignWorkspace : Control
         commandRow.AddChild(runButton); runButton.Pressed += () => Run(input.Text);
         input.CallDeferred(Control.MethodName.GrabFocus);
     }
+
+    private string ShellTelemetry() => _mission switch
+    {
+        "GEN-01" => $"LOCAL SESSION  /  SOURCES {_campaign.FirstState().ConsultedSources.Count}  /  EVIDENCE {_campaign.FirstState().Evidence.Count}",
+        "GEN-02" => $"T{_campaign.AtlasState().Tick:D4}  /  HOSTS {_campaign.Inventory().Count}  /  OBS {_campaign.Observations().Count}  /  LOGS {_campaign.Events().Count}",
+        _ => $"ARCHIVE SESSION  /  INSPECTED {_campaign.InvestigationState(_mission)?.Inspected.Count ?? 0}/{_campaign.Artifacts(_mission).Count}"
+    };
 
     private void Files()
     {
