@@ -28,6 +28,7 @@ public partial class CampaignWorkspace : Control
     private Button _closeApp = null!, _notificationButton = null!;
     private ProgressBar _progress = null!;
     private bool _ready;
+    private MarginContainer _shellRoot = null!;
     private string _terminalDraft = "", _terminalMission = "";
     private string _mission = "GEN-01", _view = "Mission Board";
     private readonly Queue<string> _transcript = new();
@@ -44,12 +45,14 @@ public partial class CampaignWorkspace : Control
 
     public override void _Ready()
     {
+        ReadSignalPreferences();
         Theme = DesktopTheme();
         if (OS.HasFeature("mobile")) _desktop.SetPreference(LayoutPreference.Compact);
         var backdrop = new ColorRect { Color = Color.FromHtml("#080D13"), MouseFilter = MouseFilterEnum.Ignore };
         AddChild(backdrop);
         backdrop.SetAnchorsAndOffsetsPreset(LayoutPreset.FullRect);
         var margin = new MarginContainer();
+        _shellRoot = margin;
         AddChild(margin); margin.SetAnchorsAndOffsetsPreset(LayoutPreset.FullRect);
         foreach (var side in new[] { "left", "right", "top", "bottom" })
             margin.AddThemeConstantOverride("margin_" + side, 12);
@@ -141,6 +144,7 @@ public partial class CampaignWorkspace : Control
         ShowPage("Mission Board");
         UpdateLayout();
         GD.Print("GHOST_ALPHA_READY");
+        ShowSignalIntro();
     }
 
     private CampaignMissionView Selected() => _campaign.Missions().Single(m => m.Mandate.Id == _mission);
@@ -273,6 +277,9 @@ public partial class CampaignWorkspace : Control
         var result = _campaign.Apply(action);
         if (result.Success) _dirty = true;
         _status.Text = result.Message;
+        if (!result.Success) PlaySignal("warning");
+        else if (action.Kind == CampaignActionKind.ResolveContract) PlaySignal("success");
+        else if (action.Kind == CampaignActionKind.Accept || action.Kind == CampaignActionKind.RecordEvidence || action.Kind == CampaignActionKind.ReadMessage) PlaySignal("message");
         UpdateContext();
         return result;
     }
@@ -671,7 +678,9 @@ public partial class CampaignWorkspace : Control
     private void Submit(CampaignAction action)
     {
         if (!Apply(action).Success) return;
-        if (Selected().Phase == MissionPhase.Completed) ClearDrafts(_mission, "Report Desk");
+        if (Selected().Phase == MissionPhase.Completed)
+        { ClearDrafts(_mission, "Report Desk"); PlaySignal("success"); }
+        else PlaySignal("warning");
         ShowPage("Debrief");
     }
 
@@ -797,17 +806,18 @@ public partial class CampaignWorkspace : Control
         var card = Section("Appearance");
         var language = Choose(card, "Langue du guidage / Guidance language", new[] { "Français", "English" });
         language.Select(_french ? 0 : 1);
-        language.ItemSelected += i => { _french = i == 0; ShowPage("Settings"); };
+        language.ItemSelected += i => { _french = i == 0; WriteSignalPreferences(); ShowPage("Settings"); };
         var themes = Choose(card, "Terminal theme", new[] { "Ghost Terminal", "Classic Hacker", "Elite Cyber Ops" });
         themes.Select(_terminalTheme);
-        themes.ItemSelected += i => { _terminalTheme = (int)i; _status.Text = "Theme applied for this session."; };
+        themes.ItemSelected += i => { _terminalTheme = (int)i; _status.Text = L("Thème appliqué.", "Theme applied."); WriteSignalPreferences(); };
         var sizes = Choose(card, "Text size", new[] { "16", "18", "20" });
         sizes.Select((_fontSize - 16) / 2);
-        sizes.ItemSelected += i => { _fontSize = 16 + 2 * (int)i; ShowPage("Settings"); };
+        sizes.ItemSelected += i => { _fontSize = 16 + 2 * (int)i; WriteSignalPreferences(); ShowPage("Settings"); };
         var layout = Choose(card, "Workspace layout", new[] { "Automatic", "Compact" });
         layout.Select((int)_desktop.Preference);
         layout.ItemSelected += i => { _desktop.SetPreference((LayoutPreference)i); UpdateLayout(); };
-        card.AddChild(Text("Appearance settings are in-memory in this prototype. Use synthetic data only.", _fontSize, Muted));
+        card.AddChild(Text(L("Préférences audiovisuelles enregistrées localement. Le mode compact reste propre à la session.", "Audiovisual preferences are stored locally. Compact layout remains session-only."), _fontSize, Muted));
+        AddImmersionSettings(Section(L("Immersion", "Immersion")));
     }
 
     private void Recovery()
