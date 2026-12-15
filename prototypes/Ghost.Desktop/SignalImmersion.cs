@@ -108,7 +108,7 @@ public partial class CampaignWorkspace
         if (!_reducedMotion)
         {
             panel.Modulate = new Color(1, 1, 1, 0);
-            CreateTween().TweenProperty(panel, "modulate", Colors.White, 0.22);
+            panel.CreateTween().TweenProperty(panel, "modulate", Colors.White, 0.22);
         }
     }
 
