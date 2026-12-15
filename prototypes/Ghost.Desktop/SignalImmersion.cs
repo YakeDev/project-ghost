@@ -78,6 +78,7 @@ public partial class CampaignWorkspace
         if (DisplayServer.GetName() == "headless" || _introOverlay is not null) return;
         var overlay = new ColorRect { Color = Color.FromHtml("#080D13") };
         _introOverlay = overlay;
+        _shellRoot.Hide();
         AddChild(overlay);
         overlay.SetAnchorsAndOffsetsPreset(LayoutPreset.FullRect);
         var center = new CenterContainer();
@@ -100,6 +101,7 @@ public partial class CampaignWorkspace
             _introOverlay = null;
             RemoveChild(overlay);
             overlay.QueueFree();
+            _shellRoot.Show();
             PlaySignal("message");
         };
         enter.GrabFocus();
