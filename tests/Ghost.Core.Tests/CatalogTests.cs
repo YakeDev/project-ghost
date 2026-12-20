@@ -136,6 +136,30 @@ public sealed class CatalogTests
     }
 
     [Fact]
+    public void TheWholeChapterMakesAnOperatorAndFillsTheBoard()
+    {
+        var profile = new OperatorProfile();
+        Assert.Equal("Recrue", profile.Grade);
+        foreach (var definition in MissionCatalog.All)
+        {
+            Assert.True(definition.Requires.All(profile.Completed), $"{definition.Id} is locked");
+            var run = Open(definition.Id, 42);
+            Assert.True(run.PinAnomaly(Ghost.Core.Operations.NightShiftOperation.Signature));
+            foreach (var o in run.Blueprint.Scenario.Objectives) run.Answer(o.Id, o.Expected);
+            foreach (var a in run.Blueprint.Actions.OrderBy(a => a.RevealedBy is null ? 0 : 1)) run.Apply(a.Id, a.Expected);
+            run.SubmitReport(run.Blueprint.Recommendations.Where(c => c.Correct).Select(c => c.Id), run.Blueprint.Techniques.Where(c => c.Correct).Select(c => c.Id));
+            profile.Record(run.Blueprint, run.Outcome());
+        }
+        Assert.Equal(8, MissionCatalog.All.Count);
+        Assert.Equal("Opérateur", profile.Grade);
+        Assert.Equal(8, NullBoard.Found(profile).Count);
+        Assert.Equal(5, NullBoard.Deductions(profile).Count());
+        Assert.All(LabEquipment.All, item => Assert.True(LabEquipment.Unlocked(item, profile)));
+        var back = OperatorProfile.Deserialize(profile.Serialize());
+        Assert.Equal("Opérateur", back.Grade);
+    }
+
+    [Fact]
     public void CampaignOrderIsAChain()
     {
         var ids = MissionCatalog.All.Select(d => d.Id).ToArray();
