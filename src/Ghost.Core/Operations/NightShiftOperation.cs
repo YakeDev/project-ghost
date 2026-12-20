@@ -86,7 +86,9 @@ public static class NightShiftOperation
                 "Le personnel ne doit jamais se connecter par mot de passe."),
             new OperationFile("/var/log/auth.log", "system", "analysts", 416, log.ToString()),
             new OperationFile("/etc/passwd", "system", "system", 420, passwd.ToString()),
-            new OperationFile("/etc/hostname", "system", "system", 420, "kivu-gw")
+            new OperationFile("/etc/hostname", "system", "system", 420, "kivu-gw"),
+            // The previous night, rotated. Quiet, except for one line that should not be there (NULL's signature).
+            new OperationFile("/var/log/auth.log.1", "system", "analysts", 416, RotatedLog(staff, office))
         };
 
         var objectives = new[]
@@ -151,9 +153,30 @@ public static class NightShiftOperation
                 ["office"] = string.Join(' ', office),
                 ["noise"] = string.Join(' ', noise),
                 ["staff"] = string.Join(' ', staff.Skip(1)),
-                ["relay"] = relay
+                ["relay"] = relay,
+                ["anomaly"] = Signature
             }
         };
+    }
+
+    /// <summary>NULL's recurring signature. It never appears in a question; only a careful operator notices it.</summary>
+    public const string Signature = "0x4E554C4C";
+
+    /// <summary>Built without the random generator, so every seed keeps the exact world it had before.</summary>
+    private static string RotatedLog(IReadOnlyList<string> staff, IReadOnlyList<string> office)
+    {
+        var lines = new List<(int Second, string Line)>();
+        for (var i = 0; i < 12; i++)
+        {
+            var user = staff[1 + i % (staff.Count - 1)];
+            lines.Add((i * 1700 + 420, $"Accepted publickey for {user} from {office[i % office.Count]} port {41000 + i * 977} ssh2"));
+        }
+        lines.Add((3 * 3600 + 33 * 60 + 33, $"Bad protocol version identification '{Signature}' from 203.0.113.33 port 3333"));
+        var text = new StringBuilder();
+        foreach (var (second, line) in lines.OrderBy(l => l.Second))
+            text.Append("Dec 18 ").Append(Clock(second)).Append(" kivu-gw sshd[")
+                .Append((2000 + second % 997).ToString(CultureInfo.InvariantCulture)).Append("]: ").Append(line).Append('\n');
+        return text.ToString();
     }
 
     private static string Clock(int seconds) =>

@@ -188,24 +188,35 @@ public partial class DebriefView : ScrollContainer
 public partial class LabScreen : Control, IRefreshable
 {
     private readonly StationApp _app;
+    private IMissionDefinition _definition;
     private MissionRun _run;
     private ulong _seed;
 
     public LabScreen(StationApp app)
     {
         _app = app;
+        _definition = Environments(app.Profile).LastOrDefault() ?? NightShiftMission.Instance;
         _seed = (ulong)DateTime.UtcNow.Ticks % 100000;
-        _run = Open(_seed);
+        _run = Open(_definition, _seed);
     }
 
-    private static MissionRun Open(ulong seed)
+    /// <summary>Every finished mission leaves its environment in the lab.</summary>
+    public static IReadOnlyList<IMissionDefinition> Environments(OperatorProfile profile) =>
+        MissionCatalog.All.Where(d => profile.Completed(d.Id)).ToArray();
+
+    private static MissionRun Open(IMissionDefinition definition, ulong seed)
     {
-        var run = new MissionRun(NightShiftMission.Instance, seed, GuidanceLevel.Expert);
+        var run = new MissionRun(definition, seed, GuidanceLevel.Expert);
         run.OpenAlert(); run.AcceptContract();
         return run;
     }
 
     public override void _Ready() => Rebuild();
+
+    private void Load(IMissionDefinition definition, ulong seed)
+    {
+        _definition = definition; _seed = seed; _run = Open(definition, seed); Rebuild();
+    }
 
     public void Rebuild()
     {
@@ -214,33 +225,62 @@ public partial class LabScreen : Control, IRefreshable
         root.AddThemeConstantOverride("separation", 0);
         AddChild(root);
         root.SetAnchorsAndOffsetsPreset(LayoutPreset.FullRect);
-        var title = Text($"LABO LIBRE · OP-01 · graine {_seed}", Body, Ink, Bold, false);
+        var host = _run.Blueprint.Scenario.Files.FirstOrDefault(f => f.Path == "/etc/hostname")?.Content.Trim() ?? "labo";
+        var title = Text($"LABO LIBRE · {_definition.Code} · {host} · graine {_seed}", Body, Ink, Bold, false);
         title.SizeFlagsVertical = SizeFlags.ShrinkCenter;
         root.AddChild(Chrome.TopBar(_app, title, Rebuild, _app.ShowHub));
         var margin = new MarginContainer { SizeFlagsVertical = SizeFlags.ExpandFill };
         foreach (var side in new[] { "left", "right", "top", "bottom" }) margin.AddThemeConstantOverride("margin_" + side, 14);
         root.AddChild(margin);
         var body = new HBoxContainer();
+        body.AddThemeConstantOverride("separation", 14);
         margin.AddChild(body);
         var terminal = new TerminalView(_run.Execute,
             t => Ghost.Core.Shell.ShellCompletion.Complete(t, _run.Operation.CommandNames, _run.Operation.VisiblePaths(), _run.Operation.WorkingDirectory),
-            () => "lab@kivu-gw$");
+            () => $"lab@{host}$");
         terminal.Print("Labo libre : aucun score, aucune horloge. Essaie, casse, recommence.", Faint);
         body.AddChild(terminal);
-        var tools = new VBoxContainer { CustomMinimumSize = new Vector2(320, 0) };
-        body.AddChild(tools);
+        var scroll = new ScrollContainer { CustomMinimumSize = new Vector2(330, 0), HorizontalScrollMode = ScrollContainer.ScrollMode.Disabled };
+        body.AddChild(scroll);
+        var tools = new VBoxContainer { SizeFlagsHorizontal = SizeFlags.ExpandFill };
+        tools.AddThemeConstantOverride("separation", 12);
+        scroll.AddChild(tools);
+
+        var environments = Environments(_app.Profile);
+        if (environments.Count > 1)
+        {
+            var (envPanel, eb) = Section("LABO", "Environnement");
+            tools.AddChild(envPanel);
+            foreach (var d in environments)
+            {
+                var definition = d;
+                eb.AddChild(Button($"{d.Code} · {d.Title}", d.Id == _definition.Id ? ButtonKind.Primary : ButtonKind.Quiet, () => Load(definition, _seed)));
+            }
+        }
         var (panel, b) = Section("LABO", "Graine");
         tools.AddChild(panel);
-        b.AddChild(Text("Chaque graine génère une autre nuit : autre attaquant, autre compte, autres horaires.", Small, Muted));
+        b.AddChild(Text("Chaque graine génère une autre nuit : autres adresses, autres comptes, autres horaires.", Small, Muted));
         var seed = new LineEdit { Text = _seed.ToString(), CustomMinimumSize = new Vector2(0, 38) };
         b.AddChild(seed);
         b.AddChild(Button("Charger cette graine", ButtonKind.Secondary, () =>
         {
             if (!ulong.TryParse(seed.Text.Trim(), out var s)) { _app.Toast("La graine doit être un nombre."); return; }
-            _seed = s; _run = Open(s); Rebuild();
+            Load(_definition, s);
         }));
-        b.AddChild(Button("Graine au hasard", ButtonKind.Quiet, () => { _seed = (ulong)Random.Shared.Next(1, 1_000_000); _run = Open(_seed); Rebuild(); }));
+        b.AddChild(Button("Graine au hasard", ButtonKind.Quiet, () => Load(_definition, (ulong)Random.Shared.Next(1, 1_000_000))));
+
         foreach (var extra in HubExtensions.LabTools(_app, _run)) tools.AddChild(extra);
+        var (equip, qb) = Section("POSTE", "Équipement");
+        tools.AddChild(equip);
+        foreach (var item in LabEquipment.All.Where(i => LabEquipment.Unlocked(i, _app.Profile)))
+        {
+            var label = Text("■ " + item.Name, Small, Accent, Bold, false);
+            label.TooltipText = item.Description;
+            label.MouseFilter = MouseFilterEnum.Pass;
+            qb.AddChild(label);
+        }
+        var locked = LabEquipment.All.Count(i => !LabEquipment.Unlocked(i, _app.Profile));
+        if (locked > 0) qb.AddChild(Text($"□ {locked} outil(s) à débloquer avec les prochaines missions", Small, Faint));
         root.AddChild(Chrome.StatusStrip("Labo isolé · rien ne sort du bac à sable", out _, out _));
         terminal.Focus();
     }

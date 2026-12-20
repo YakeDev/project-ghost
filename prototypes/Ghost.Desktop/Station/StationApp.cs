@@ -190,16 +190,24 @@ public partial class StationApp : Control
     private async void Screenshot(string path, string scene)
     {
         Profile = new OperatorProfile { Onboarded = true, Guidance = scene.Contains("recrue") ? GuidanceLevel.Recrue : GuidanceLevel.Operateur };
-        if (scene.StartsWith("hub-done")) { Profile.Missions["OP-01"] = new MissionRecord { Runs = 1, Completions = 1, BestScore = 1420, BestGrade = "A" }; }
+        if (scene.StartsWith("hub-done") || scene is "rules" or "board" or "lab" or "alert-rules")
+        {
+            Profile.Missions["OP-01"] = new MissionRecord { Runs = 1, Completions = 1, BestScore = 1420, BestGrade = "A" };
+            Profile.Board.Add("OP-01");
+            if (DetectionRule.TryParse("title: Force brute SSH\nkeywords: Failed password\nthreshold: 20", out var rule, out _)) Profile.Rules.Add(rule);
+        }
         var run = new MissionRun(NightShiftMission.Instance, 20261219, Profile.Guidance);
         var f = run.Blueprint.Scenario.Facts;
         if (scene.StartsWith("boot")) Show(new BootScreen(this));
         else if (scene.StartsWith("replay")) Show(new ReplayScreen(this, run.Blueprint, ShowHub, scene.Length > 6 ? scene[6] - '0' : 0));
         else if (scene.StartsWith("hub")) ShowHub();
+        else if (scene is "rules") Show(new RulesScreen(this, ShowHub));
+        else if (scene is "board") Show(new BoardScreen(this, ShowHub));
+        else if (scene is "lab") Show(new LabScreen(this));
         else
         {
-            if (scene is not "alert") run.OpenAlert();
-            if (scene is not ("alert" or "contract")) run.AcceptContract();
+            if (!scene.StartsWith("alert")) run.OpenAlert();
+            if (!scene.StartsWith("alert") && scene is not "contract") run.AcceptContract();
             if (scene.StartsWith("enquete"))
             {
                 run.Execute("cat brief.txt");
@@ -245,6 +253,7 @@ public partial class StationApp : Control
         if (input.Text != "grep ") failures.Add($"Tab completion gave '{input.Text}'");
         if (GetViewport().GuiGetFocusOwner() != input) failures.Add("Tab moved the focus out of the terminal");
 
+        if (!run.PinAnomaly(run.Blueprint.Anomaly ?? "")) failures.Add("NULL signature could not be pinned");
         foreach (var o in run.Blueprint.Scenario.Objectives) run.Answer(o.Id, o.Expected);
         run.Apply("block", run.Blueprint.Scenario.Facts["attacker"]);
         run.Apply("block-relay", run.Blueprint.Scenario.Facts["relay"]);
@@ -255,6 +264,15 @@ public partial class StationApp : Control
         run.SubmitReport(run.Blueprint.Recommendations.Where(c => c.Correct).Select(c => c.Id), run.Blueprint.Techniques.Where(c => c.Correct).Select(c => c.Id));
         await ToSignal(GetTree(), SceneTree.SignalName.ProcessFrame);
         station.Rebuild();
+        ShowHub();
+        await ToSignal(GetTree(), SceneTree.SignalName.ProcessFrame);
+        if (!Profile.Board.Contains("OP-01")) failures.Add("pinned signature missing from the board");
+        // Every R4 screen opens on the sandbox profile.
+        foreach (var screen in new Control[] { new RulesScreen(this, ShowHub), new BoardScreen(this, ShowHub), new LabScreen(this) })
+        {
+            Show(screen);
+            await ToSignal(GetTree(), SceneTree.SignalName.ProcessFrame);
+        }
         ShowHub();
         await ToSignal(GetTree(), SceneTree.SignalName.ProcessFrame);
         if (ProfileFingerprint() != before) failures.Add("the real profile on disk changed");

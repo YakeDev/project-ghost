@@ -263,7 +263,7 @@ public sealed class StationTests
     [InlineData("gr", "grep ")]
     [InlineData("cat bri", "cat brief.txt ")]
     [InlineData("head /var/l", "head /var/log/")]
-    [InlineData("cat /var/log/a", "cat /var/log/auth.log ")]
+    [InlineData("cat /var/log/a", "cat /var/log/auth.log")]
     [InlineData("grep x /var/log/auth.log | so", "grep x /var/log/auth.log | sort ")]
     public void TabCompletesCommandsAndPaths(string input, string expected)
     {

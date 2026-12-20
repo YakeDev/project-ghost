@@ -314,6 +314,8 @@ public partial class Workstation : Control, IRefreshable
             quiet.AddChild(Text(title, Small, Faint));
         }
 
+        RuleResults();
+
         var (detail, body) = Section("ANALYSE", "Ce que le SIEM a vu");
         detail.SizeFlagsVertical = SizeFlags.ExpandFill;
         _center.AddChild(detail);
@@ -321,6 +323,20 @@ public partial class Workstation : Control, IRefreshable
         var chart = AlertChart();
         if (chart is not null) { chart.SizeFlagsVertical = SizeFlags.ExpandFill; body.AddChild(chart); }
         body.AddChild(Text("Le graphique compte les échecs de connexion SSH de la nuit, par tranche de 30 minutes. Une seule tranche explose : c'est l'attaque.", Small, Muted));
+    }
+
+    private void RuleResults()
+    {
+        if (_app.Profile.Rules.Count == 0) return;
+        var reports = RuleEngine.Run(_app.Profile.Rules, _run.Blueprint.Scenario);
+        var (panel, body) = Section("RÈGLES", $"Tes règles de détection · {reports.Count} déclenchée(s)", reports.Count > 0 ? Warning : Line);
+        _center.AddChild(panel);
+        if (reports.Count == 0) body.AddChild(Text("Aucune de tes règles ne s'est déclenchée sur cette nuit.", Small, Faint));
+        foreach (var report in reports.Take(4))
+        {
+            var sources = string.Join(", ", report.Hits.Take(3).Select(h => $"{h.Source} ({h.Count})"));
+            body.AddChild(Text($"{report.Rule.Title} · {report.File} · {sources}{(report.Hits.Count > 3 ? " …" : "")}", Small, Ink));
+        }
     }
 
     private ActivityChart? AlertChart()
@@ -468,6 +484,7 @@ public partial class Workstation : Control, IRefreshable
                 };
             }
         }
+        if (_run.Blueprint.Anomaly is not null && _run.ShellOpen) AnomalyPin();
         var (messages, inbox) = Section("◆", "Messages");
         _right.AddChild(messages);
         foreach (var m in _run.Messages().Reverse().Take(_run.ShellOpen ? 2 : 3))
@@ -479,6 +496,35 @@ public partial class Workstation : Control, IRefreshable
             row.AddChild(Text(m.Text, Body, Ink));
         }
 
+    }
+
+    private void AnomalyPin()
+    {
+        var (panel, body) = Section("◇", "Tableau d'enquête", StationTheme.Null);
+        _right.AddChild(panel);
+        if (_run.AnomalyPinned)
+        {
+            body.AddChild(Text("Détail anormal épinglé. Il rejoindra ton tableau d'enquête à la fin de la mission.", Small, StationTheme.Null));
+            return;
+        }
+        body.AddChild(Text("Quelque chose d'anormal, sans rapport avec l'alerte ? Colle la ligne ou la valeur ici pour l'épingler.", Small, Muted));
+        var row = new HBoxContainer();
+        body.AddChild(row);
+        var input = new LineEdit { PlaceholderText = "ligne ou valeur suspecte", SizeFlagsHorizontal = SizeFlags.ExpandFill, MaxLength = 160 };
+        row.AddChild(input);
+        void Pin()
+        {
+            if (_run.PinAnomaly(input.Text.Trim()))
+            {
+                StationAudio.Play(Cue.Confirm);
+                _app.Toast("Épinglé au tableau d'enquête.");
+                Save();
+                Render();
+            }
+            else { StationAudio.Play(Cue.Error); _app.Toast("Rien d'anormal dans ce que tu as épinglé."); }
+        }
+        input.TextSubmitted += _ => Pin();
+        row.AddChild(Button("Épingler", ButtonKind.Secondary, Pin));
     }
 
     private void Tutorial()
