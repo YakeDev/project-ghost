@@ -40,6 +40,8 @@ public partial class BootScreen : Control
         " ╚═════╝ ╚═╝  ╚═╝ ╚═════╝ ╚══════╝   ╚═╝   ";
 
     private readonly StationApp _app;
+    private ScrollContainer _scroll = null!;
+    private Button _recruit = null!;
     private VBoxContainer _lines = null!;
     private Label _logo = null!;
     private RichTextLabel _echo = null!;
@@ -61,13 +63,22 @@ public partial class BootScreen : Control
 
     public override void _Ready()
     {
-        var margin = new MarginContainer();
-        AddChild(margin);
-        margin.SetAnchorsAndOffsetsPreset(LayoutPreset.FullRect);
-        foreach (var side in new[] { "left", "right" }) margin.AddThemeConstantOverride("margin_" + side, 80);
-        foreach (var side in new[] { "top", "bottom" }) margin.AddThemeConstantOverride("margin_" + side, 56);
+        _scroll = new ScrollContainer
+        {
+            FollowFocus = true,
+            HorizontalScrollMode = ScrollContainer.ScrollMode.Disabled
+        };
+        AddChild(_scroll);
+        _scroll.SetAnchorsAndOffsetsPreset(LayoutPreset.FullRect);
+        var margin = new MarginContainer
+        {
+            SizeFlagsHorizontal = SizeFlags.ExpandFill, SizeFlagsVertical = SizeFlags.ExpandFill
+        };
+        _scroll.AddChild(margin);
+        foreach (var side in new[] { "left", "right" }) margin.AddThemeConstantOverride("margin_" + side, 48);
+        foreach (var side in new[] { "top", "bottom" }) margin.AddThemeConstantOverride("margin_" + side, 24);
         var column = new VBoxContainer();
-        column.AddThemeConstantOverride("separation", 18);
+        column.AddThemeConstantOverride("separation", 12);
         margin.AddChild(column);
 
         _lines = new VBoxContainer();
@@ -76,23 +87,23 @@ public partial class BootScreen : Control
         _bar = new ProgressBar { MaxValue = Checks.Length, ShowPercentage = false, CustomMinimumSize = new Vector2(420, 6), SizeFlagsHorizontal = SizeFlags.ShrinkBegin };
         column.AddChild(_bar);
 
-        _logo = Text(Logo, Large, Accent, Bold, false);
+        _logo = Text(Logo, Math.Min(Large, 18), Accent, Bold, false);
         _logo.Modulate = new Color(1, 1, 1, 0);
         _logo.AddThemeConstantOverride("line_spacing", -6);
         column.AddChild(_logo);
 
         _echo = new RichTextLabel { BbcodeEnabled = true, FitContent = true, ScrollActive = false, VisibleCharacters = 0,
             CustomMinimumSize = new Vector2(0, 40), SizeFlagsHorizontal = SizeFlags.ExpandFill };
-        _echo.AddThemeFontSizeOverride("normal_font_size", Large);
+        _echo.AddThemeFontSizeOverride("normal_font_size", Body);
         _echo.AddThemeFontSizeOverride("bold_font_size", Large);
-        _echo.Text = $"[color=#{Hex(Accent)}][b]TRANSMISSION · ECHO[/b][/color]\n\n" + string.Join("\n\n", Transmission);
+        _echo.Text = $"[color=#{Hex(Accent)}][b]TRANSMISSION · ECHO[/b][/color]\n\n" + string.Join("\n", Transmission);
         column.AddChild(_echo);
 
         _question = new VBoxContainer { Visible = false };
         _question.AddThemeConstantOverride("separation", 12);
         column.AddChild(_question);
-        _question.AddChild(Text("Une seule question avant de commencer : as-tu déjà utilisé un terminal Linux ?", Large, Ink, Bold));
-        _question.AddChild(Text("Ta réponse règle le niveau d'accompagnement, pas le contenu. Tu pourras le changer à tout moment dans les réglages.", Body, Muted));
+        _question.AddChild(Text("As-tu déjà utilisé un terminal Linux ?", Large, Ink, Bold));
+        _question.AddChild(Text("Choisis ton niveau d’aide. Tu pourras le changer dans les réglages.", Body, Muted));
         var choices = new HBoxContainer();
         choices.AddThemeConstantOverride("separation", 14);
         _question.AddChild(choices);
@@ -109,23 +120,33 @@ public partial class BootScreen : Control
 
     private void Choice(HBoxContainer row, string answer, GuidanceLevel level)
     {
-        var card = new PanelContainer { CustomMinimumSize = new Vector2(300, 0), MouseDefaultCursorShape = CursorShape.PointingHand };
+        var card = new PanelContainer { SizeFlagsHorizontal = SizeFlags.ExpandFill, MouseDefaultCursorShape = CursorShape.PointingHand };
         card.AddThemeStyleboxOverride("panel", Box(PanelRaised, LineBright, padding: 16));
         var body = new VBoxContainer();
         card.AddChild(body);
         body.AddChild(Text(answer.ToUpperInvariant(), Large, Accent, Bold));
         body.AddChild(Text("Niveau " + level.Label(), Small, Muted, Bold));
         body.AddChild(Text(level.Description(), Body, Ink));
-        var go = Button("Choisir " + level.Label(), level == GuidanceLevel.Recrue ? ButtonKind.Primary : ButtonKind.Secondary, () =>
+        void Choose()
         {
             _app.Profile.Guidance = level;
             _app.Profile.Onboarded = true;
             _app.Save();
-            _app.ShowHub();
-        });
+            _app.ShowDesktop();
+        }
+        var go = Button("Choisir " + level.Label(), level == GuidanceLevel.Recrue ? ButtonKind.Primary : ButtonKind.Secondary, Choose);
+        card.GuiInput += e =>
+        {
+            if (e is not InputEventMouseButton { Pressed: true, ButtonIndex: MouseButton.Left }) return;
+            card.AcceptEvent();
+            StationAudio.Play(Cue.Click);
+            Choose();
+        };
+        // Align the buttons even when descriptions wrap onto different numbers of lines.
+        body.AddChild(new Control { SizeFlagsVertical = SizeFlags.ExpandFill });
         body.AddChild(go);
         row.AddChild(card);
-        if (level == GuidanceLevel.Recrue) go.CallDeferred(Control.MethodName.GrabFocus);
+        if (level == GuidanceLevel.Recrue) _recruit = go;
     }
 
     public override void _Input(InputEvent e)
@@ -155,7 +176,14 @@ public partial class BootScreen : Control
                 break;
             case 1:
                 _logo.Modulate = new Color(1, 1, 1, Math.Min(1f, (float)_timer * 2));
-                if (_timer > 0.8) { _phase = 2; _timer = 0; StationAudio.Play(Cue.Message); }
+                if (_timer > 0.8)
+                {
+                    _lines.Hide();
+                    _bar.Hide();
+                    _phase = 2;
+                    _timer = 0;
+                    StationAudio.Play(Cue.Message);
+                }
                 break;
             case 2:
                 _typed += (float)delta * (_fast ? 400 : 55);
@@ -165,29 +193,37 @@ public partial class BootScreen : Control
         }
     }
 
-    private void Finish()
+    internal void Finish()
     {
         if (_phase >= 3) return;
-        while (_index < Checks.Length) { _lines.AddChild(Text(Checks[_index++], Body, Ink, wrap: false)); }
-        _bar.Value = Checks.Length;
+        _lines.Hide();
+        _bar.Hide();
         _logo.Modulate = Colors.White;
         _echo.VisibleCharacters = -1;
         _phase = 3;
         _skip.Visible = false;
         if (_firstRun)
         {
-            _lines.Visible = false;
-            _bar.Visible = false;
-            _question.Visible = true;
+            _question.Show();
+            Reveal(_recruit);
             StationAudio.Play(Cue.Open);
         }
         else
         {
-            var go = Button("Entrer dans le poste  ›", ButtonKind.Primary, _app.ShowHub, 280);
+            var go = Button("Ouvrir le bureau  ›", ButtonKind.Primary, _app.ShowDesktop, 280);
             go.SizeFlagsHorizontal = SizeFlags.ShrinkBegin;
             _question.GetParent().AddChild(go);
             _question.GetParent().MoveChild(go, _question.GetIndex() + 1);
-            go.CallDeferred(Control.MethodName.GrabFocus);
+            Reveal(go);
         }
+    }
+
+    private async void Reveal(Button button)
+    {
+        // A hidden button cannot take focus. Wait for the newly visible cards to finish layout.
+        await ToSignal(GetTree(), SceneTree.SignalName.ProcessFrame);
+        if (!IsInstanceValid(button) || !button.IsVisibleInTree() || IsQueuedForDeletion()) return;
+        button.GrabFocus();
+        _scroll.EnsureControlVisible(button);
     }
 }

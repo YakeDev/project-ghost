@@ -173,7 +173,7 @@ public partial class DebriefView : ScrollContainer
         nb.AddChild(Text(_run.Blueprint.NextHook, Large, Ink));
         var buttons = new HBoxContainer();
         nb.AddChild(buttons);
-        var hub = Button("Retour au hub  ›", ButtonKind.Primary, _app.ShowHub, 240);
+        var hub = Button("Retour au bureau  ›", ButtonKind.Primary, _app.ShowDesktop, 240);
         buttons.AddChild(hub);
         if (_run.Blueprint.Reconstruction.Count > 0)
             buttons.AddChild(Button("Miroir : revoir la nuit pas à pas", ButtonKind.Secondary,
