@@ -1,3 +1,4 @@
+using Ghost.Core.Mentor;
 using Ghost.Core.Shell;
 using Ghost.Core.World;
 
@@ -19,6 +20,9 @@ public sealed class OperationSession
     private readonly WorldShellFileSystem _fileSystem;
     private readonly Dictionary<string, (int Wrong, int Hints, bool Solved)> _progress;
     private readonly List<OperationJournalEntry> _journal = new();
+    private readonly Queue<MentorExchange> _recent = new();
+    private const int MentorHistory = 8;
+    private const int MentorOutputLimit = 1500;
 
     public OperationScenario Scenario { get; }
     public ulong Seed { get; }
@@ -56,7 +60,21 @@ public sealed class OperationSession
 
     public string WorkingDirectory => _fileSystem.WorkingDirectory;
 
-    public ShellResult Execute(string? input) => _shell.Execute(input);
+    public ShellResult Execute(string? input)
+    {
+        var result = _shell.Execute(input);
+        if (input is not null && input.Length <= ShellParser.MaxInputLength)
+        {
+            var output = result.Output.Length > MentorOutputLimit ? result.Output[..MentorOutputLimit] + "\n[...]" : result.Output;
+            _recent.Enqueue(new(input, output));
+            while (_recent.Count > MentorHistory) _recent.Dequeue();
+        }
+        return result;
+    }
+
+    /// <summary>What a mentor may see: the briefing, objective status and recent commands. Never the expected answers.</summary>
+    public MentorContext MentorContext(string question) =>
+        new($"{Scenario.Id} {Scenario.Title}", Scenario.Briefing, Mode, Objectives(), _recent.ToArray(), question);
 
     public IReadOnlyList<ObjectiveView> Objectives() => Scenario.Objectives
         .Select(o => new ObjectiveView(o.Id, o.Prompt, _progress[o.Id].Solved, _progress[o.Id].Wrong, _progress[o.Id].Hints))

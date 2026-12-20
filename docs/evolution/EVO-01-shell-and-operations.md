@@ -29,11 +29,19 @@ Play it in text mode:
 dotnet run --project prototypes/Ghost.Console -- --operation [--seed 2026] [--expert]
 ```
 
+## Hybrid mentor (`src/Ghost.Core/Mentor`, `src/Ghost.Mentor.Claude`)
+Owner decision (2026-12-20): hybrid. Offline rules by default, Claude optional.
+- `IMentor` port in Core. A mentor only receives `MentorContext`: briefing, objective status, the last 8 commands (outputs capped at 1,500 chars) and the question. Never the expected answers, never write access, no authority over scoring.
+- `RuleMentor` (offline, deterministic): explains commands (grep, uniq, sort, cut, pipes...) and, in Guided mode, suggests the next kind of step without giving answers. In Expert mode it only explains commands.
+- `ClaudeMentor` lives in its own project so Core keeps zero network dependencies. Enabled with `GHOST_MENTOR=claude` and the player's own credentials (`ant auth login`, or `ANTHROPIC_API_KEY`). Model `claude-opus-5-5` at low effort, overridable with `GHOST_MENTOR_MODEL`. Server-side refusal fallback is on.
+- `HybridMentor`: tries Claude with a 30 s timeout; any error, refusal, timeout or empty answer falls back to the rules with a short notice.
+- In the text preview: `ask <question>`.
+
 ## Verification
-- 317 xUnit cases pass (257 legacy checks + 60 new): parser refusals, every filter, permissions inside pipelines, and for six seeds an automated player that solves OP-01 using only shell commands.
+- 330 xUnit cases pass (257 legacy checks + 73 new): parser refusals, every filter, permissions inside pipelines, and for six seeds an automated player that solves OP-01 using only shell commands.
 - Godot client compiles. Not yet wired into the Godot workspace.
 
 ## Next
 1. Wire operations into the SIGNAL workspace (mission board entry, terminal, objective panel).
-2. Mentor port: rule-based by default, optional AI provider, never authoritative on scoring.
+2. Mentor panel in the Godot workspace; a real Claude round-trip test with the owner's credentials.
 3. Move scenario text to validated JSON packs; more operations (web logs, privilege escalation, phishing triage, blue/red variants).
