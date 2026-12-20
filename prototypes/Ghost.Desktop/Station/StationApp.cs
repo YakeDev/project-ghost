@@ -190,6 +190,11 @@ public partial class StationApp : Control
     private async void Screenshot(string path, string scene)
     {
         Profile = new OperatorProfile { Onboarded = true, Guidance = scene.Contains("recrue") ? GuidanceLevel.Recrue : GuidanceLevel.Operateur };
+        if (scene is "hub-all")
+        {
+            foreach (var d in MissionCatalog.All) { Profile.Missions[d.Id] = new MissionRecord { Runs = 1, Completions = 1, BestScore = 1500, BestGrade = "A", LastSeed = 3 }; Profile.Board.Add(d.Id); }
+            scene = "hub";
+        }
         if (scene.StartsWith("hub-done") || scene is "rules" or "board" or "lab" or "alert-rules")
         {
             Profile.Missions["OP-01"] = new MissionRecord { Runs = 1, Completions = 1, BestScore = 1420, BestGrade = "A" };

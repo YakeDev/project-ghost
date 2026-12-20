@@ -85,7 +85,7 @@ public partial class HubScreen : Control, IRefreshable
         if (next is null)
         {
             body.AddChild(Text("Toutes les opérations disponibles sont réussies.", Large, Ink, Bold));
-            body.AddChild(Text("Rejoue-les en Expert sur de nouvelles graines pour maîtriser leurs compétences, ou prends la Garde de nuit.", Body, Muted));
+            body.AddChild(Text("Rejoue-les en Expert sur de nouvelles graines pour maîtriser leurs compétences, et garde un œil sur ton tableau d'enquête.", Body, Muted));
             return panel;
         }
         var blueprint = next.Build(1);
@@ -224,6 +224,14 @@ public static partial class HubExtensions
     {
         if (profile.Completed("OP-01"))
             yield return ("MIRA", "Kivu Systems a appliqué tes recommandations. Ils redemandent GHOST pour la suite : beau premier dossier.");
+        if (profile.Completed("OP-08"))
+            yield return ("ECHO", "Opérateur. Kivu Systems a signé pour un an. Et quelque part, une signature t'a vu passer l'examen.");
+        if (profile.Completed("OP-07"))
+            yield return ("MIRA", "Mwangaza Média a pu prévenir ses sources à temps. Personne n'a été exposé. Merci.");
+        if (profile.Completed("OP-06"))
+            yield return ("SAM", "Tanganyika Port sépare enfin ses comptes d'administration. Les sauvegardes sont intactes.");
+        if (profile.Completed("OP-05"))
+            yield return ("SAM", "Kasai Énergie a revu toutes ses règles sudo. Il y en avait trois autres du même genre.");
         if (profile.Completed("OP-04"))
             yield return ("MIRA", "Ndovu Logistique active le MFA sur son VPN cette semaine. Ton rapport a convaincu la direction.");
         if (profile.Completed("OP-03"))

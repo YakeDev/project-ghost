@@ -252,7 +252,7 @@ public sealed class NightShiftMission : IMissionDefinition
 /// <summary>Every mission the game knows, in campaign order.</summary>
 public static class MissionCatalog
 {
-    private static readonly List<IMissionDefinition> Definitions = new() { NightShiftMission.Instance, Missions.PhishingMission.Instance, Missions.WebScanMission.Instance, Missions.VpnMission.Instance };
+    private static readonly List<IMissionDefinition> Definitions = new() { NightShiftMission.Instance, Missions.PhishingMission.Instance, Missions.WebScanMission.Instance, Missions.VpnMission.Instance, Missions.PrivilegeMission.Instance, Missions.LateralMission.Instance, Missions.ExfiltrationMission.Instance, Missions.ExamMission.Instance };
 
     public static IReadOnlyList<IMissionDefinition> All => Definitions;
 
