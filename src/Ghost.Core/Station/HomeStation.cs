@@ -82,7 +82,18 @@ public sealed class HomeStation
         return result.IsSuccess ? entries : Array.Empty<ShellEntry>();
     }
 
-    public ShellResult Execute(string? input) => _shell.Execute(input);
+    /// <summary>Installed system version, shown by ghostfetch.</summary>
+    public string Version { get; set; } = SystemProgress.BaseVersion;
+
+    /// <summary>Raised when a command reveals something hidden on the machine (see SystemProgress.Discovery).</summary>
+    public event Action<string>? Discovered;
+
+    public ShellResult Execute(string? input)
+    {
+        var result = _shell.Execute(input);
+        if (SystemProgress.Discovery(input ?? "", result.Output) is { } found) Discovered?.Invoke(found);
+        return result;
+    }
 
     // ---------- commands ----------
 
@@ -214,7 +225,7 @@ public sealed class HomeStation
         string[] info =
         {
             $"{User}@{Host}", new string('-', User.Length + Host.Length + 1),
-            "Système : GHOST/OS 4.2 (Veille)", "Noyau : 6.12-ghost", $"Activité : {(int)up.TotalMinutes} min",
+            $"Système : GHOST/OS {Version} ({SystemProgress.Updates.LastOrDefault(u => u.Version == Version)?.Title ?? "Veille"})", "Noyau : 6.12-ghost", $"Activité : {(int)up.TotalMinutes} min",
             "Shell : ghsh 1.4", "Terminal : ghost-term", "Mémoire : 4 812 Mo / 32 768 Mo"
         };
         var lines = new List<string>();

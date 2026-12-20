@@ -43,3 +43,27 @@ Le premier test contrôle la scène du bureau en isolation. Le deuxième vérifi
 - Le selftest vérifie qu'après OP-01 à OP-03 le bureau annonce OP-04 et que le bandeau le nomme.
 
 ![Bureau après OP-03](captures/ghost-os-op04-1366.png)
+
+## Comme un vrai PC
+
+Branche `claude/ghost-os-pc`, sur la pile R5 (#33). Les sauvegardes existantes restent valides : un profil déjà embarqué saute l'installation, les nouveaux champs (indicatif, notes, version du système, succès) prennent une valeur par défaut, et le poste rattrape ses mises à jour au premier passage sur le bureau.
+
+**Démarrage.** Premier lancement : micrologiciel (mémoire, disque, TPM), puis installation de GHOST/OS en six étapes : langue, clavier, disque virtuel chiffré, compte opérateur (l'indicatif nomme le poste : `poste-kera-7`), niveau d'aide, copie des fichiers pendant que la transmission d'Echo s'affiche. « Redémarrer maintenant » lance le journal de démarrage, puis l'écran de connexion. Les lancements suivants : micrologiciel court, journal, connexion. Une touche accélère tout.
+
+**Session.** Le menu sous l'indicatif (en haut à droite) propose Réglages, Verrouiller, Redémarrer, Éteindre. Le poste se verrouille après 10 minutes sans action ; la mission en cours est sauvegardée d'abord. Éteindre enregistre puis quitte : il n'y a pas de bouton Sauvegarder.
+
+**Fenêtres.** Missions et applications s'ouvrent dans des fenêtres du bureau. Bords et coins redimensionnent, double-clic sur le titre agrandit, glisser contre le bord gauche, droit ou haut ancre la fenêtre (Super + flèches au clavier). Alt + Tab passe d'une fenêtre à l'autre. La barre des tâches défile quand beaucoup de fenêtres sont ouvertes.
+
+**Terminal.** Le terminal du bureau est un vrai shell simulé sur le poste de l'opérateur : `;`, `&&`, `||`, `>`, `>>`, `<`, `2>/dev/null`, `$HOME`, `~`, jokers, `!!`, plus de 40 outils (grep -r/-w/-o/-A/-B/-C, awk, sed, sort -k, uniq -c, tr, cut, column, tee, sha256sum, base64…), `man`, `which`, suggestions sur faute de frappe. Le dossier personnel et `/tmp` sont inscriptibles, les preuves restent en lecture seule. `journalctl` (-n, -u, -p, -g, -r), `ps aux`, `top`, `kill`, `ghostfetch`. Raccourcis : Tab, ↑/↓, Ctrl+A/E/U/K/W/L/C. `TerminalTests` vérifie qu'au moins 85 % d'un corpus de commandes d'analyste fonctionne.
+
+**Outils.** Applications → Bloc-notes (enregistré dans le profil), Tâches (processus du poste ; « Tous les processus » révèle un zombie qui n'aurait pas dû exister), Intranet (actualités, procédures, équipe, fiche de menace NULL, référentiel ATT&CK qui s'enrichit à chaque dossier clos, succès). Le navigateur n'ouvre que l'intranet.
+
+**Progression du poste.** Les dossiers clos installent des mises à jour (4.3 « Atelier » après OP-01, 4.4 après trois dossiers, 4.5 après cinq, 5.0 à la fin) qui apportent des ambiances de bureau (Aube, Néon, Polaire) choisies dans les Réglages. Dix succès, dont trois secrets cachés sur le poste lui-même, arrivent en notifications.
+
+Vérification : `dotnet test` (665 tests), `test_desktop.gd` (ancrage, Alt+Tab, notifications, outils), selftest (installation complète, verrouillage, terminal du bureau, raccourcis du shell). Captures : scènes `install-0` à `install-5`, `login`, `lock`, `desktop-terminal`, `desktop-outils`.
+
+![Installation · compte](captures/pc-install-3-1366.png)
+![Installation · copie](captures/pc-install-5-1366.png)
+![Connexion](captures/pc-login-1366.png)
+![Terminal du poste](captures/pc-desktop-terminal-1920.png)
+![Outils](captures/pc-desktop-outils-1366.png)

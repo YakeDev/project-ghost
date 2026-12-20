@@ -206,6 +206,8 @@ public partial class StationApp : Control
             ["unlocked"] = Profile.Completed("OP-01"),
             ["active"] = Profile.Active is not null,
             ["objective"] = NextStep(),
+            ["tint"] = Color.FromHtml(SystemProgress.CurrentAmbience(Profile).Tint),
+            ["version"] = Profile.OsVersion,
             ["mission"] = new Godot.Collections.Dictionary
             {
                 ["code"] = blueprint.Code, ["title"] = blueprint.Title, ["client"] = blueprint.Client,
@@ -217,7 +219,9 @@ public partial class StationApp : Control
     /// <summary>The desktop follows the profile after a mission, a pause or a setting.</summary>
     internal void RefreshDesktop()
     {
-        if (DesktopAlive) _desktop!.Call("refresh", DesktopState());
+        if (!DesktopAlive) return;
+        _desktop!.Call("refresh", DesktopState());
+        CallDeferred(MethodName.CheckProgress);
     }
 
     private void CreateDesktop()
@@ -267,6 +271,7 @@ public partial class StationApp : Control
         Show(desktop);
         _desktop = desktop;
         SetDesktopInput();
+        CallDeferred(MethodName.CheckProgress);
     }
 
     private HomeStation? _home;
@@ -282,9 +287,31 @@ public partial class StationApp : Control
             {
                 _home = new HomeStation(Profile.Callsign, Profile.Missions.Where(m => m.Value.Completions > 0).Select(m => m.Key).ToArray(), _bootedAt);
                 _home.Route += route => CallDeferred(MethodName.OpenRoute, route);
+                _home.Discovered += found =>
+                {
+                    if (Profile.Discoveries.Contains(found)) return;
+                    Profile.Discoveries.Add(found);
+                    Save();
+                    CallDeferred(MethodName.CheckProgress);
+                };
             }
+            _home.Version = Profile.OsVersion;
             return _home;
         }
+    }
+
+    /// <summary>Installs the system updates and records the achievements the profile now deserves, with notifications.</summary>
+    private void CheckProgress()
+    {
+        var updates = SystemProgress.Install(Profile);
+        var earned = SystemProgress.Award(Profile, DateTime.Now);
+        if (updates.Count == 0 && earned.Count == 0) return;
+        Save();
+        if (_home is not null) _home.Version = Profile.OsVersion;
+        foreach (var u in updates.Where(u => u.Version != SystemProgress.BaseVersion))
+            Notify($"Mise à jour installée · GHOST/OS {u.Version} « {u.Title} »", string.Join(" ", u.Notes), "logo");
+        foreach (var a in earned) Notify("Succès débloqué · " + a.Title, a.Description, "target");
+        if (DesktopAlive) _desktop!.Call("refresh", DesktopState());
     }
 
     /// <summary>Content of a desktop tool window: the real terminal, the notepad, the task manager, the browser.</summary>
@@ -297,7 +324,7 @@ public partial class StationApp : Control
                 var terminal = new TerminalView(home.Execute,
                     t => Ghost.Core.Shell.ShellCompletion.Complete(t, home.CommandNames, home.VisiblePaths(), home.WorkingDirectory),
                     home.Prompt);
-                terminal.Print("GHOST/OS 4.2 · ghsh 1.4 · tape « aide » ou « cat LISEZMOI.txt ». Ce terminal est simulé : rien ne sort du poste.", Faint);
+                terminal.Print($"GHOST/OS {Profile.OsVersion} · ghsh 1.4 · tape « aide » ou « cat LISEZMOI.txt ». Ce terminal est simulé : rien ne sort du poste.", Faint);
                 return terminal;
             case "Bloc-notes": return new NotepadView(this);
             case "Tâches": return new TaskManagerView(Home);

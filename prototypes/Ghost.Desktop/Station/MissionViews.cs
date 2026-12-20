@@ -384,6 +384,26 @@ public partial class SettingsPanel : PanelContainer
         size.AddChild(Button("A+", ButtonKind.Secondary, () => { _app.ChangeFontSize(+1); Reopen(); }));
         size.AddChild(Text("(Ctrl + / Ctrl −)", Small, Faint, wrap: false));
         Toggle(body, "Réduire les animations", p.Settings.ReducedMotion, v => { p.Settings.ReducedMotion = v; _app.ApplyTheme(); });
+        var ambiences = new HBoxContainer();
+        ambiences.AddThemeConstantOverride("separation", 8);
+        body.AddChild(ambiences);
+        ambiences.AddChild(Text("Ambiance du bureau", Body, Muted, wrap: false));
+        foreach (var a in SystemProgress.Available(p))
+        {
+            var name = a.Name;
+            var b = Button(a.Name, a.Name == SystemProgress.CurrentAmbience(p).Name ? ButtonKind.Primary : ButtonKind.Secondary, () =>
+            {
+                p.Settings.Wallpaper = name;
+                Commit();
+                _app.RefreshDesktop();
+                Reopen();
+            });
+            b.TooltipText = a.Description;
+            ambiences.AddChild(b);
+        }
+        var locked = SystemProgress.Ambiences.Count - SystemProgress.Available(p).Count;
+        if (locked > 0) ambiences.AddChild(Text($"+{locked} avec les mises à jour", Small, Faint, wrap: false));
+        body.AddChild(Text($"GHOST/OS {p.OsVersion} · poste-{(p.Callsign.Length > 0 ? p.Callsign.ToLowerInvariant() : "operateur")} · clavier {p.Settings.Keyboard}", Small, Faint));
 
         var bottom = new HBoxContainer();
         body.AddChild(bottom);

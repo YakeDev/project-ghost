@@ -20,6 +20,9 @@ var mission := {"code":"OP-01","title":"Night Shift","client":"Kivu Systems","si
 var active := false
 var muted := false
 var level := "Recrue"
+## Wallpaper tint of the chosen ambience, and the installed system version.
+var tint := Color.WHITE
+var version := "4.2"
 ## The operator's callsign, shown in the top bar.
 var user := "Opérateur"
 var px := 16
@@ -59,6 +62,7 @@ var tick := 0.0
 
 func _ready() -> void:
 	px = clampi(px,14,24)
+	_tint()
 	if done: unlocked = true
 	_track_alert()
 	_make_messages()
@@ -110,6 +114,7 @@ func _panel() -> void:
 	var brand := S.button("GHOST OS",_toggle_menu,"logo",17)
 	brand.icon = S.icon("logo",26)
 	brand.add_theme_font_override("font",S.BOLD)
+	brand.tooltip_text = "GHOST/OS "+version
 	line.add_child(brand)
 	line.add_child(S.text("│",16,S.MUTED))
 	line.add_child(S.button("Applications ▾",_toggle_menu))
@@ -543,8 +548,13 @@ func has_app(key: String) -> bool:
 	return windows.has(key)
 
 ## New profile state after a mission or a setting: banner, alert, messages and indicators follow.
+func _tint() -> void:
+	var paper := get_node_or_null("Wallpaper")
+	if paper: paper.modulate = tint
+
 func refresh(state: Dictionary) -> void:
 	for k in state: set(k,state[k])
+	_tint()
 	if done: unlocked = true
 	_track_alert()
 	_make_messages()
@@ -662,6 +672,7 @@ func notify(title: String, body: String, glyph := "", seconds := 5.0) -> void:
 		toasts.offset_right = -16
 		toasts.offset_top = -BANNER-12-360
 		toasts.offset_bottom = -BANNER-12
+		toasts.grow_vertical = GROW_DIRECTION_BEGIN
 	var card := S.surface(12,Color("#101828f2"),S.AMBER if glyph == "" else S.MINT)
 	card.mouse_filter = MOUSE_FILTER_IGNORE
 	var row := S.row(10)
@@ -674,10 +685,10 @@ func notify(title: String, body: String, glyph := "", seconds := 5.0) -> void:
 	var col := S.column(2)
 	col.size_flags_horizontal = SIZE_EXPAND_FILL
 	row.add_child(col)
-	col.add_child(S.text(title,15,S.INK,true))
+	col.add_child(S.text(title,15,S.INK,true,true))
 	if not body.is_empty(): col.add_child(S.text(body,13,S.MUTED,false,true))
 	toasts.add_child(card)
-	while toasts.get_child_count() > 3: toasts.get_child(0).free()
+	while toasts.get_child_count() > 4: toasts.get_child(0).free()
 	var tween := card.create_tween()
 	tween.tween_interval(seconds)
 	tween.tween_property(card,"modulate:a",0.0,0.4)

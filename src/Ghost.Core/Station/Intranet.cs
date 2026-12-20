@@ -18,7 +18,7 @@ public static class Intranet
     private static readonly IntranetLink[] Menu =
     {
         new("Accueil", Home), new("ATT&CK", Root + "attack"), new("Procédures", Root + "procedures"),
-        new("Équipe", Root + "equipe"), new("Menaces", Root + "menaces")
+        new("Équipe", Root + "equipe"), new("Menaces", Root + "menaces"), new("Succès", Root + "succes")
     };
 
     public static IReadOnlyList<IntranetLink> Navigation => Menu;
@@ -35,6 +35,7 @@ public static class Intranet
             "procedures" => Procedures(),
             "equipe" => Team(),
             "menaces" => Threats(profile),
+            "succes" => Achievements(profile),
             _ when path.StartsWith("attack/", StringComparison.Ordinal) => Technique(path["attack/".Length..], profile),
             _ => NotFound(address ?? "")
         };
@@ -126,6 +127,17 @@ public static class Intranet
             "Consigne : ne pas chercher le contact. Documenter, corréler, transmettre à Echo."
         };
         return Page("menaces", "Menaces suivies", paragraphs);
+    }
+
+    private static IntranetPage Achievements(OperatorProfile profile)
+    {
+        var all = SystemProgress.Achievements;
+        var paragraphs = new List<string> { $"{profile.Achievements.Count} succès sur {all.Count} · GHOST/OS {profile.OsVersion}" };
+        foreach (var a in all)
+            paragraphs.Add(profile.Achievements.TryGetValue(a.Id, out var date)
+                ? $"✓ {a.Title} · {a.Description} ({date})"
+                : a.Secret ? "· ??? · Succès secret. Ton poste cache encore des choses." : $"· {a.Title} · {a.Description}");
+        return Page("succes", "Succès", paragraphs);
     }
 
     private static IntranetPage NotFound(string address) =>
