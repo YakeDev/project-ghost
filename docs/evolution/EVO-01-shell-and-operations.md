@@ -37,11 +37,15 @@ Owner decision (2026-12-20): hybrid. Offline rules by default, Claude optional.
 - `HybridMentor`: tries Claude with a 30 s timeout; any error, refusal, timeout or empty answer falls back to the rules with a short notice.
 - In the text preview: `ask <question>`.
 
+## Godot workspace
+- New app **Operations** (navigation list, icon, and a card on the Mission Board). Start a Guided or Expert run; the page shows the briefing, ATT&CK techniques, objectives, score, a shell with history (Up/Down), and an "Ask Echo" box wired to the hybrid mentor.
+- Runs are in memory for now (no save of operation checkpoints in the desktop yet).
+
 ## Verification
 - 330 xUnit cases pass (257 legacy checks + 73 new): parser refusals, every filter, permissions inside pipelines, and for six seeds an automated player that solves OP-01 using only shell commands.
-- Godot client compiles. Not yet wired into the Godot workspace.
+- Godot 4.8 .NET (Linux, headless): the campaign scene boots (GHOST_ALPHA_READY), and a temporary smoke hook opened Operations, ran three shell commands, and got an Echo answer inside the Godot runtime. Visual layout, fonts and resizing were not checked (no display); please check on Windows.
 
 ## Next
-1. Wire operations into the SIGNAL workspace (mission board entry, terminal, objective panel).
+1. Save operation runs in the desktop; visual pass on Windows.
 2. Mentor panel in the Godot workspace; a real Claude round-trip test with the owner's credentials.
 3. Move scenario text to validated JSON packs; more operations (web logs, privilege escalation, phishing triage, blue/red variants).

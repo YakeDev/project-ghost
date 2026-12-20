@@ -22,6 +22,7 @@ public partial class CampaignWorkspace
             "Report Desk" => "<path d='M5 3h10l4 4v14H5zM9 12h6m-6 4h6'/>",
             "Inbox" => "<path d='M3 5h18v14H3zM3 5l9 8 9-8'/>",
             "Echo Mentor" => "<circle cx='12' cy='12' r='4'/><path d='M12 2v4m0 12v4M2 12h4m12 0h4M5 5l3 3m8 8 3 3M19 5l-3 3m-8 8-3 3'/>",
+            "Operations" => "<path d='M12 2l8 4v6c0 5-3.5 8.5-8 10-4.5-1.5-8-5-8-10V6z'/><path d='m9 12 2 2 4-4'/>",
             _ => "<path d='M4 4h16v16H4zM8 12h8'/>"
         };
         var svg = $"<svg xmlns='http://www.w3.org/2000/svg' width='22' height='22' viewBox='0 0 24 24' fill='none' stroke='#A6B8C8' stroke-width='1.5' stroke-linejoin='round' stroke-linecap='round'>{path}</svg>";

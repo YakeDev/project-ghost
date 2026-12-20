@@ -185,6 +185,7 @@ public partial class CampaignWorkspace : Control
             case "Notifications": Notifications(); break;
             case "Echo Mentor": MentorPage(); break;
             case "Knowledge": KnowledgePage(); break;
+            case "Operations": OperationsPage(); break;
         }
     }
 
@@ -297,6 +298,10 @@ public partial class CampaignWorkspace : Control
         start.AddChild(Text(SignalExperience.Hook(recommended.MissionId ?? _mission, _french), 26, Ink));
         if (recommended.MissionId is { } target)
             PrimaryAction(start, L("Ouvrir le dossier opérationnel →", "Open operation file →"), () => { _mission = target; ShowPage("Workspace"); });
+        var ops = Section(L("OPÉRATIONS PRATIQUES", "HANDS-ON OPERATIONS"));
+        ops.AddChild(Text(L("OP-01 Night Shift : une attaque SSH à reconstituer dans les journaux. Nouvelle à chaque partie.",
+            "OP-01 Night Shift: reconstruct an SSH attack from the logs. Different every run."), _fontSize, Ink));
+        Action(ops, L("Ouvrir les opérations", "Open operations"), () => ShowPage("Operations"));
         var profile = _campaign.Profile();
         var profileCard = Section("Operator profile / " + profile.Rank);
         profileCard.AddChild(Text($"{profile.CompletedMandates}/{profile.TotalMandates} mandates acknowledged | {profile.Experience} XP", _fontSize, Ink));
@@ -812,7 +817,7 @@ public partial class CampaignWorkspace : Control
             "Terminal" => "Terminal", "Files" => "Fichiers", "Network Atlas" => "Réseau",
             "Event Viewer" => "Événements", "Evidence Journal" => "Journal", "Report Desk" => "Rapport",
             "Debrief" => "Bilan", "Settings" => "Réglages", "Recovery" => "Sauvegarde",
-            "Notifications" => "Alertes", "Echo Mentor" => "Echo", "Knowledge" => "Acquis",
+            "Notifications" => "Alertes", "Echo Mentor" => "Echo", "Knowledge" => "Acquis", "Operations" => "Opérations",
             _ => name
         };
 

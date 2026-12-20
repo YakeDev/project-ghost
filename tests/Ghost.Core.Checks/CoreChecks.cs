@@ -525,8 +525,8 @@ public static class CoreChecks
         var desktopNavigation = new WorkspaceNavigation();
         StorageCheck("desktop initially shows mission board", () => desktopNavigation.Active == "Mission Board" &&
             desktopNavigation.Snapshot().OpenApps.SequenceEqual(new[] { "Mission Board" }));
-        StorageCheck("desktop app catalog has unique identities", () => WorkspaceNavigation.Apps.Count == 15 &&
-            WorkspaceNavigation.Apps.Select(a => a.Name).Distinct(StringComparer.Ordinal).Count() == 15);
+        StorageCheck("desktop app catalog has unique identities", () => WorkspaceNavigation.Apps.Count == 16 &&
+            WorkspaceNavigation.Apps.Select(a => a.Name).Distinct(StringComparer.Ordinal).Count() == 16);
         StorageCheck("desktop rejects unknown apps", () => !desktopNavigation.Open("unknown") && desktopNavigation.Active == "Mission Board");
         StorageCheck("desktop opens application", () => desktopNavigation.Open("Terminal") && desktopNavigation.Active == "Terminal" &&
             desktopNavigation.Snapshot().OpenApps.Count == 2);
