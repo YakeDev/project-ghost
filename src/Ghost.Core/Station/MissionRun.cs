@@ -287,6 +287,19 @@ public sealed class MissionRun
 
     public bool CanReport => Stage == MissionStage.Rapport;
 
+    /// <summary>Ticks or unticks a report choice. Kept in the checkpoint, so an interruption never loses the draft.</summary>
+    public void SetReportChoice(string id, bool selected)
+    {
+        if (!CanReport) return;
+        var list = Blueprint.Recommendations.Any(c => c.Id == id) ? _recommendations
+            : Blueprint.Techniques.Any(c => c.Id == id) ? _techniques : null;
+        if (list is null) return;
+        list.Remove(id);
+        if (selected) list.Add(id);
+    }
+
+    public bool IsChosen(string id) => _recommendations.Contains(id) || _techniques.Contains(id);
+
     public void SubmitReport(IEnumerable<string> recommendations, IEnumerable<string> techniques)
     {
         if (!CanReport) return;
@@ -372,6 +385,9 @@ public sealed class MissionRun
         restored.Noise = checkpoint.Noise;
         restored.Burned = checkpoint.Burned;
         restored.Progress();
+        if (checkpoint.Stage == MissionStage.Rapport && restored.Stage == MissionStage.Rapport)
+            foreach (var id in checkpoint.Recommendations.Concat(checkpoint.Techniques))
+                if (id is not null) restored.SetReportChoice(id, true);
         if (checkpoint.Stage == MissionStage.Debrief)
         {
             if (restored.Stage == MissionStage.Rapport)

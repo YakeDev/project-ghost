@@ -26,6 +26,20 @@ Référence de design : la proposition validée par Yake le 20 décembre 2026 (h
 | ![Enquête en Recrue](captures/enquete-recrue.png) | ![Confinement](captures/action.png) |
 | ![Rapport](captures/report.png) | ![Débrief](captures/debrief.png) |
 
+Résolutions vérifiées (la base de mise en page est 1366×768 ; au-delà, tout s'agrandit proportionnellement) :
+
+| 1366×768 | 1920×1080 |
+|---|---|
+| ![1366](captures/enquete-1366x768.png) | ![1920](captures/enquete-1920x1080.png) |
+
+## Corrections après la revue de Néo
+
+- `--station-selftest` et `--shot` utilisent un profil jetable : le profil du joueur n'est ni lu ni écrit (l'auto-test le vérifie).
+- Tab appartient à l'autocomplétion dans le terminal et ne fait plus sortir le focus (vérifié par l'auto-test) ; Maj+Tab et Échap sortent du terminal.
+- Les cases cochées du rapport sont enregistrées à chaque clic et survivent à une interruption ou un changement d'affichage.
+- Les journaux ne coupent plus jamais une adresse ou un nombre : retour à la ligne seulement aux espaces ; colonnes latérales plus étroites pour élargir le terminal.
+- Non-régression : un profil enregistré par cette version (`tests/Ghost.Core.Tests/Fixtures/profile-v1.json`) doit toujours se charger avec sa mission en cours, et OP-01 doit générer le même monde pour une même graine.
+
 ## OP-01 Night Shift, de l'alerte au débrief
 
 1. **Alerte** : l'alerte critique SSH-BF-01 arrive. Le graphique compte les échecs SSH de la nuit par tranche de 30 min, calculés sur le vrai journal généré.

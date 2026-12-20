@@ -1,0 +1,72 @@
+{
+  "Version": 1,
+  "Onboarded": true,
+  "Guidance": "Operateur",
+  "Skills": {
+    "def.T1110.001": {
+      "Level": "Pratiquee",
+      "ExpertSeeds": []
+    },
+    "def.T1078": {
+      "Level": "Pratiquee",
+      "ExpertSeeds": []
+    },
+    "base.logs": {
+      "Level": "Pratiquee",
+      "ExpertSeeds": []
+    }
+  },
+  "Missions": {
+    "OP-01": {
+      "Runs": 1,
+      "Completions": 1,
+      "BestScore": 1520,
+      "BestGrade": "S"
+    }
+  },
+  "Active": {
+    "MissionId": "OP-01",
+    "Seed": 20261219,
+    "Guidance": "Recrue",
+    "Stage": "Enquete",
+    "Journal": [
+      {
+        "Kind": "submit",
+        "ObjectiveId": "1",
+        "Answer": "198.51.100.123"
+      },
+      {
+        "Kind": "hint",
+        "ObjectiveId": "2",
+        "Answer": null
+      }
+    ],
+    "TutorialIndex": 1,
+    "Actions": [
+      {
+        "ActionId": "block",
+        "Target": "10.20.0.5",
+        "Correct": false
+      }
+    ],
+    "Recommendations": [],
+    "Techniques": [],
+    "ElapsedSeconds": 0,
+    "AnomalyPinned": false,
+    "Noise": 0,
+    "Burned": false
+  },
+  "Settings": {
+    "Volume": 0.4,
+    "Muted": false,
+    "Ambience": true,
+    "FontSize": 18,
+    "ReducedMotion": false
+  },
+  "Board": [],
+  "Rules": [],
+  "Reputation": {},
+  "Choices": {},
+  "NightWatchBest": 0,
+  "Grade": "Recrue"
+}

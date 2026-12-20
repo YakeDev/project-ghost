@@ -19,9 +19,15 @@ public partial class StationApp : Control
     private Label _toast = null!;
     private double _toastTime;
 
+    /// <summary>Self-test and screenshot modes: a throwaway profile, never read from or written to disk.</summary>
+    public bool Sandbox { get; private set; }
+
     public override void _Ready()
     {
-        Profile = LoadProfile();
+        var args = OS.GetCmdlineUserArgs();
+        Sandbox = args.Contains("--station-selftest") || args.Any(a => a.StartsWith("--shot=", StringComparison.Ordinal));
+        _noSave = Sandbox;
+        Profile = Sandbox ? new OperatorProfile { Onboarded = true } : LoadProfile();
         StationTheme.BaseSize = Profile.Settings.FontSize;
         Theme = StationTheme.Build();
         _backdrop = new Backdrop { Animated = !Profile.Settings.ReducedMotion };
@@ -37,7 +43,6 @@ public partial class StationApp : Control
         _toast.Position = new Vector2(-24, -36);
         StationAudio.Attach(this, Profile.Settings);
 
-        var args = OS.GetCmdlineUserArgs();
         if (args.Contains("--station-selftest")) { SelfTest(); return; }
         var shot = args.FirstOrDefault(a => a.StartsWith("--shot=", StringComparison.Ordinal));
         if (shot is not null) { Screenshot(shot["--shot=".Length..], args.FirstOrDefault(a => a.StartsWith("--scene=", StringComparison.Ordinal))?["--scene=".Length..] ?? "hub"); return; }
@@ -158,7 +163,7 @@ public partial class StationApp : Control
 
     public void Save()
     {
-        if (_noSave) return;
+        if (_noSave || Sandbox) return;
         var json = Profile.Serialize();
         var temp = ProfilePath + ".tmp";
         using (var file = Godot.FileAccess.Open(temp, Godot.FileAccess.ModeFlags.Write))
@@ -173,6 +178,7 @@ public partial class StationApp : Control
 
     public void ResetProfile()
     {
+        if (Sandbox) return;
         var settings = Profile.Settings;
         Profile = new OperatorProfile { Settings = settings };
         Save();
@@ -183,7 +189,6 @@ public partial class StationApp : Control
     /// <summary>Renders one screen in a given state to a PNG (used to review the UI without playing).</summary>
     private async void Screenshot(string path, string scene)
     {
-        _noSave = true;
         Profile = new OperatorProfile { Onboarded = true, Guidance = scene.Contains("recrue") ? GuidanceLevel.Recrue : GuidanceLevel.Operateur };
         if (scene.StartsWith("hub-done")) { Profile.Missions["OP-01"] = new MissionRecord { Runs = 1, Completions = 1, BestScore = 1420, BestGrade = "A" }; }
         var run = new MissionRun(NightShiftMission.Instance, 20261219, Profile.Guidance);
@@ -213,23 +218,53 @@ public partial class StationApp : Control
         GetTree().Quit();
     }
 
-    /// <summary>Headless check used by CI: plays OP-01 end to end through the same objects the screens use.</summary>
-    private void SelfTest()
+    /// <summary>
+    /// Headless check used by CI: plays OP-01 end to end through the same objects the screens use, checks keyboard
+    /// completion in the terminal, and proves the player's real profile on disk was neither read nor written.
+    /// </summary>
+    private async void SelfTest()
     {
+        var before = ProfileFingerprint();
+        var failures = new List<string>();
         var run = new MissionRun(NightShiftMission.Instance, 7, GuidanceLevel.Recrue);
         var station = new Workstation(this, run);
         Show(station);
         run.OpenAlert(); run.AcceptContract();
+        await ToSignal(GetTree(), SceneTree.SignalName.ProcessFrame);
+        await ToSignal(GetTree(), SceneTree.SignalName.ProcessFrame);
+
+        // Tab completes inside the terminal and never moves the focus away.
+        var input = station.TerminalInput;
+        input.GrabFocus();
+        input.Text = "gr";
+        input.CaretColumn = 2;
+        await ToSignal(GetTree(), SceneTree.SignalName.ProcessFrame);
+        GetViewport().PushInput(new InputEventKey { Keycode = Key.Tab, PhysicalKeycode = Key.Tab, Pressed = true });
+        await ToSignal(GetTree(), SceneTree.SignalName.ProcessFrame);
+        if (input.Text != "grep ") failures.Add($"Tab completion gave '{input.Text}'");
+        if (GetViewport().GuiGetFocusOwner() != input) failures.Add("Tab moved the focus out of the terminal");
+
         foreach (var o in run.Blueprint.Scenario.Objectives) run.Answer(o.Id, o.Expected);
         run.Apply("block", run.Blueprint.Scenario.Facts["attacker"]);
         run.Apply("block-relay", run.Blueprint.Scenario.Facts["relay"]);
         run.Apply("disable", run.Blueprint.Scenario.Facts["victim"]);
+        run.SetReportChoice("keys", true);
+        if (!MissionRun.TryRestore(run.Checkpoint(), out var resumed) || !resumed!.IsChosen("keys"))
+            failures.Add("report draft lost on resume");
         run.SubmitReport(run.Blueprint.Recommendations.Where(c => c.Correct).Select(c => c.Id), run.Blueprint.Techniques.Where(c => c.Correct).Select(c => c.Id));
+        await ToSignal(GetTree(), SceneTree.SignalName.ProcessFrame);
         station.Rebuild();
         ShowHub();
-        GD.Print($"GHOST_STATION_SELFTEST {run.Outcome().Grade} {run.Outcome().Total}/{run.Outcome().Max}");
-        GetTree().Quit();
+        await ToSignal(GetTree(), SceneTree.SignalName.ProcessFrame);
+        if (ProfileFingerprint() != before) failures.Add("the real profile on disk changed");
+        foreach (var f in failures) GD.PrintErr("GHOST_STATION_SELFTEST_FAILURE " + f);
+        var outcome = run.Outcome();
+        GD.Print(failures.Count == 0 ? $"GHOST_STATION_SELFTEST {outcome.Grade} {outcome.Total}/{outcome.Max}" : "GHOST_STATION_SELFTEST FAILED");
+        GetTree().Quit(failures.Count == 0 ? 0 : 1);
     }
+
+    private static string ProfileFingerprint() =>
+        Godot.FileAccess.FileExists(ProfilePath) ? Godot.FileAccess.GetMd5(ProfilePath) + Godot.FileAccess.GetModifiedTime(ProfilePath) : "absent";
 }
 
 /// <summary>A screen that can rebuild itself after a theme change.</summary>

@@ -37,11 +37,11 @@ public partial class ReportView : ScrollContainer
 
         body.AddChild(Caption("2", "Techniques MITRE ATT&CK observées"));
         body.AddChild(Text("Coche seulement ce que les preuves montrent.", Small, Muted));
-        var techniques = Checks(body, _run.Blueprint.Techniques);
+        var techniques = Checks(body, _run, _run.Blueprint.Techniques, _saved);
 
         body.AddChild(Caption("3", "Recommandations"));
         body.AddChild(Text("Coche les mesures utiles. Une mauvaise recommandation coûte autant qu'une bonne rapporte.", Small, Muted));
-        var recommendations = Checks(body, _run.Blueprint.Recommendations);
+        var recommendations = Checks(body, _run, _run.Blueprint.Recommendations, _saved);
 
         var send = Button("Envoyer le rapport  ›", ButtonKind.Primary, () =>
         {
@@ -53,16 +53,17 @@ public partial class ReportView : ScrollContainer
         body.AddChild(send);
     }
 
-    private static List<(string Id, CheckBox Box)> Checks(VBoxContainer body, IReadOnlyList<ReportChoice> choices)
+    private static List<(string Id, CheckBox Box)> Checks(VBoxContainer body, MissionRun run, IReadOnlyList<ReportChoice> choices, Action saved)
     {
         var list = new List<(string, CheckBox)>();
         // Stable but not "correct first": order by text so the answer is not given by position.
         foreach (var choice in choices.OrderBy(c => c.Text, StringComparer.Ordinal))
         {
             var box = new CheckBox { Text = choice.Text, AutowrapMode = TextServer.AutowrapMode.WordSmart, SizeFlagsHorizontal = SizeFlags.ExpandFill,
-                MouseDefaultCursorShape = CursorShape.PointingHand };
+                MouseDefaultCursorShape = CursorShape.PointingHand, ButtonPressed = run.IsChosen(choice.Id) };
             box.AddThemeFontSizeOverride("font_size", Body);
-            box.Toggled += _ => StationAudio.Play(Cue.Click);
+            var id = choice.Id;
+            box.Toggled += on => { StationAudio.Play(Cue.Click); run.SetReportChoice(id, on); saved(); };
             body.AddChild(box);
             list.Add((choice.Id, box));
         }

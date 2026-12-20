@@ -16,7 +16,8 @@ public partial class TerminalView : PanelContainer
     private readonly Func<string, Completion> _complete;
     private readonly Func<string> _prompt;
     private RichTextLabel _output = null!;
-    private LineEdit _input = null!;
+    private TerminalInput _input = null!;
+    public LineEdit Input => _input;
     private Label _promptLabel = null!;
     private readonly List<string> _history = new();
     private int _historyIndex, _lines;
@@ -45,7 +46,7 @@ public partial class TerminalView : PanelContainer
         {
             ScrollFollowing = true, SelectionEnabled = true, ContextMenuEnabled = true, BbcodeEnabled = false,
             SizeFlagsVertical = SizeFlags.ExpandFill, SizeFlagsHorizontal = SizeFlags.ExpandFill,
-            CustomMinimumSize = new Vector2(0, 120), FocusMode = FocusModeEnum.Click, AutowrapMode = TextServer.AutowrapMode.Arbitrary
+            CustomMinimumSize = new Vector2(0, 120), FocusMode = FocusModeEnum.Click, AutowrapMode = TextServer.AutowrapMode.Word
         };
         _output.AddThemeFontOverride("normal_font", Regular);
         _output.AddThemeFontSizeOverride("normal_font_size", Body);
@@ -61,10 +62,10 @@ public partial class TerminalView : PanelContainer
         _promptLabel = Text(_prompt(), Body, Accent, Bold, false);
         _promptLabel.VerticalAlignment = VerticalAlignment.Center;
         row.AddChild(_promptLabel);
-        _input = new LineEdit
+        _input = new TerminalInput
         {
             MaxLength = ShellParser.MaxInputLength, SizeFlagsHorizontal = SizeFlags.ExpandFill, CaretBlink = true,
-            PlaceholderText = "tape une commande · Tab complète · ↑ historique", ContextMenuEnabled = true,
+            PlaceholderText = "tape une commande (Tab complète, ↑ rappelle)", ContextMenuEnabled = true,
             CustomMinimumSize = new Vector2(0, 34), KeepEditingOnTextSubmit = true
         };
         var flat = Box(new Color(0, 0, 0, 0), new Color(0, 0, 0, 0), padding: 2);
@@ -74,7 +75,7 @@ public partial class TerminalView : PanelContainer
         _input.AddThemeFontSizeOverride("font_size", Body);
         row.AddChild(_input);
         _input.TextSubmitted += Run;
-        _input.GuiInput += OnKey;
+        _input.Key += OnKey;
         _input.TextChanged += _ =>
         {
             var now = Time.GetTicksMsec() / 1000.0;
@@ -141,34 +142,57 @@ public partial class TerminalView : PanelContainer
         _lines = 0;
     }
 
-    private void OnKey(InputEvent e)
+    /// <summary>Returns true when the terminal consumed the key.</summary>
+    private bool OnKey(InputEventKey key)
     {
-        if (e is not InputEventKey { Pressed: true } key) return;
         switch (key.Keycode)
         {
+            case Key.Tab when key.ShiftPressed:
+                // Shift+Tab leaves the terminal, so the rest of the workstation stays reachable by keyboard.
+                _input.FindPrevValidFocus()?.GrabFocus();
+                return true;
+            case Key.Escape:
+                _input.FindNextValidFocus()?.GrabFocus();
+                return true;
             case Key.Tab:
                 var completion = _complete(_input.Text);
                 if (completion.Candidates.Count > 1 && completion.Text == _input.Text)
                     Print(string.Join("   ", completion.Candidates.Take(40)), Muted);
                 _input.Text = completion.Text;
                 _input.CaretColumn = _input.Text.Length;
-                _input.AcceptEvent();
-                break;
+                return true;
             case Key.Up or Key.Down when _history.Count > 0:
                 _historyIndex = Math.Clamp(_historyIndex + (key.Keycode == Key.Up ? -1 : 1), 0, _history.Count);
                 _input.Text = _historyIndex == _history.Count ? "" : _history[_historyIndex];
                 _input.CaretColumn = _input.Text.Length;
-                _input.AcceptEvent();
-                break;
+                return true;
             case Key.L when key.CtrlPressed:
                 Clear();
-                _input.AcceptEvent();
-                break;
+                return true;
             case Key.C when key.CtrlPressed && !_input.HasSelection():
                 Print($"{_prompt()} {_input.Text}^C", Faint);
                 _input.Clear();
-                _input.AcceptEvent();
-                break;
+                return true;
         }
+        return false;
+    }
+}
+
+/// <summary>
+/// The command line. Tab belongs to completion here: the key is consumed before Godot's focus navigation sees it
+/// (ui_focus_next), so it never jumps to another control. Shift+Tab and Échap leave the terminal.
+/// </summary>
+public partial class TerminalInput : LineEdit
+{
+    public event Func<InputEventKey, bool>? Key;
+
+    public override void _GuiInput(InputEvent e)
+    {
+        if (e is InputEventKey { Pressed: true } key && Key is not null && Key(key))
+        {
+            AcceptEvent();
+            return;
+        }
+        base._GuiInput(e);
     }
 }

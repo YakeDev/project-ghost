@@ -61,6 +61,8 @@ public partial class Workstation : Control, IRefreshable
         if (_terminal.GetParent() is null) _terminal.QueueFree();
     }
 
+    public LineEdit TerminalInput => _terminal.Input;
+
     /// <summary>Runs a command as if typed (used by screenshots and tests).</summary>
     public void RunCommand(string command) => _terminal.Run(command);
 
@@ -114,11 +116,11 @@ public partial class Workstation : Control, IRefreshable
         body.AddThemeConstantOverride("separation", 14);
         margin.AddChild(body);
 
-        _left = Column(body, 340);
+        _left = Column(body, 300);
         _center = new VBoxContainer { SizeFlagsHorizontal = SizeFlags.ExpandFill, SizeFlagsVertical = SizeFlags.ExpandFill };
         _center.AddThemeConstantOverride("separation", 12);
         body.AddChild(_center);
-        _right = Column(body, 370);
+        _right = Column(body, 330);
 
         root.AddChild(Chrome.StatusStrip($"{_run.Blueprint.Client} · {Host()} · graine {_run.Seed}", out _traffic, out _status));
         _traffic.Alarm = !_run.ActionsDone && _run.Side == MissionSide.Defense;
