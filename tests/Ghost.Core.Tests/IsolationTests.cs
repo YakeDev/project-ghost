@@ -116,8 +116,12 @@ public sealed class TerminalIsolationTests : IDisposable
             foreach (var template in new[] { "cat '{0}'", "ls '{0}'", "find '{0}'", "grep -r " + _token + " '{0}'", "cat '{0}' | grep " + _token, "head '{0}'" })
             {
                 var result = terminal.Execute(string.Format(template, path));
-                Assert.DoesNotContain(_token, result.Output ?? "");
-                Assert.DoesNotContain(name, result.Output ?? "");
+                var output = result.Output ?? "";
+                Assert.DoesNotContain(_token, output);
+                // An error message may repeat the path the player typed; that is not a leak. Remove the echo, then
+                // the host file name must not appear (it would mean the host directory was listed).
+                var withoutEcho = output.Replace(path, "").Replace(_sentinelFile, "").Replace(_sentinelDirectory, "");
+                Assert.DoesNotContain(name, withoutEcho);
             }
         }
         Assert.Equal(_token, File.ReadAllText(_sentinelFile));
