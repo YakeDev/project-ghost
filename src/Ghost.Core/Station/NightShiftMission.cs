@@ -91,12 +91,12 @@ public sealed class NightShiftMission : IMissionDefinition
                     "Ajoute une règle sur le pare-feu kivu-fw : plus aucun paquet de cette adresse n'atteint le réseau.",
                     attacker, true, wrongAddresses,
                     "{clock} kivu-fw kernel: [GHOST-BLOCK] IN=eth0 SRC=" + attacker + " DST=10.20.0.1 PROTO=TCP SPT={port} DPT=22 DROP",
-                    $"Règle ajoutée sur kivu-fw : DROP {attacker}. Les paquets de l'attaquant sont rejetés."),
+                    $"Règle ajoutée sur kivu-fw : DROP {attacker}. Les paquets de l'attaquant sont rejetés.") { Placeholder = "adresse IP", Button = "Bloquer" },
                 new MissionAction("disable", "disable", "Verrouiller le compte",
                     "Verrouille le compte sur kivu-gw et ferme ses sessions ouvertes.",
                     victim, false, wrongAccounts,
                     "{clock} kivu-gw sshd[4711]: User " + victim + " not allowed because account is locked",
-                    $"Compte {victim} verrouillé, sessions fermées. Il faudra lui fournir un nouveau mot de passe."),
+                    $"Compte {victim} verrouillé, sessions fermées. Il faudra lui fournir un nouveau mot de passe.") { Placeholder = "compte" },
                 new MissionAction("block-relay", "block", "Bloquer la nouvelle adresse",
                     "L'attaquant revient par une autre machine. Lis le journal en direct pour trouver d'où.",
                     relay, true, wrongAddresses,
@@ -105,6 +105,8 @@ public sealed class NightShiftMission : IMissionDefinition
                 {
                     RevealedBy = "block",
                     Threat = "{clock} kivu-gw sshd[5120]: Failed password for " + victim + " from " + relay + " port {port} ssh2",
+                    Placeholder = "adresse IP",
+                    Button = "Bloquer",
                     Reaction = "MIRA : Il ne lâche pas ! De nouvelles tentatives arrivent d'une autre adresse. Regarde le journal en direct et bloque-la."
                 }
             },
@@ -183,6 +185,9 @@ public sealed class NightShiftMission : IMissionDefinition
                 new KillChainPhase("exfil", "Exfiltration", 25 * 60, "Il a copié la base clients de Kivu Systems vers l'extérieur.")
             },
             Anomaly = scenario.Facts.TryGetValue("anomaly", out var anomaly) ? anomaly : null,
+            Chart = new AlertChartSpec("/var/log/auth.log", "Failed", "échecs SSH / 30 min", 0, 30,
+                "Le graphique compte les échecs de connexion SSH de la nuit, par tranche de 30 minutes. Une seule tranche explose : c'est l'attaque."),
+            QuietAlerts = new[] { ("INFO", "Signatures antivirus mises à jour sur 42 postes · close"), ("BAS", "Certificat TLS de intranet.kivu expire dans 30 jours · assignée") },
             Reconstruction = Reconstruct(scenario, attacker, victim, relay)
         };
     }
@@ -247,7 +252,7 @@ public sealed class NightShiftMission : IMissionDefinition
 /// <summary>Every mission the game knows, in campaign order.</summary>
 public static class MissionCatalog
 {
-    private static readonly List<IMissionDefinition> Definitions = new() { NightShiftMission.Instance };
+    private static readonly List<IMissionDefinition> Definitions = new() { NightShiftMission.Instance, Missions.PhishingMission.Instance, Missions.WebScanMission.Instance, Missions.VpnMission.Instance };
 
     public static IReadOnlyList<IMissionDefinition> All => Definitions;
 

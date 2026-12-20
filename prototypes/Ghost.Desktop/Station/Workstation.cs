@@ -174,7 +174,7 @@ public partial class Workstation : Control, IRefreshable
         switch (_run.Stage)
         {
             case MissionStage.Alerte:
-                body.AddChild(Text("Une alerte critique vient d'arriver dans la file du SOC.", Large, Ink, Bold));
+                body.AddChild(Text($"Une alerte {_run.Blueprint.Alert.Severity.ToLowerInvariant()} vient d'arriver dans la file du SOC.", Large, Ink, Bold));
                 body.AddChild(Text("Ouvre-la pour voir ce que le SIEM a détecté.", Body, Muted));
                 break;
             case MissionStage.Contrat:
@@ -306,7 +306,7 @@ public partial class Workstation : Control, IRefreshable
         text.AddChild(Text($"{alert.Source} · première occurrence {alert.Time} · {_run.Blueprint.Client}", Small, Muted));
         row.AddChild(Button("Prendre l'alerte  ›", ButtonKind.Danger, () => { _run.OpenAlert(); Save(); }));
 
-        foreach (var (level, title) in new[] { ("INFO", "Signatures antivirus mises à jour sur 42 postes · close"), ("BAS", "Certificat TLS de intranet.kivu expire dans 30 jours · assignée") })
+        foreach (var (level, title) in _run.Blueprint.QuietAlerts)
         {
             var quiet = new HBoxContainer();
             list.AddChild(quiet);
@@ -322,7 +322,7 @@ public partial class Workstation : Control, IRefreshable
         body.AddChild(Text(alert.Detail, Body, Ink));
         var chart = AlertChart();
         if (chart is not null) { chart.SizeFlagsVertical = SizeFlags.ExpandFill; body.AddChild(chart); }
-        body.AddChild(Text("Le graphique compte les échecs de connexion SSH de la nuit, par tranche de 30 minutes. Une seule tranche explose : c'est l'attaque.", Small, Muted));
+        if (_run.Blueprint.Chart is { } spec) body.AddChild(Text(spec.Caption, Small, Muted));
     }
 
     private void RuleResults()
@@ -339,26 +339,35 @@ public partial class Workstation : Control, IRefreshable
         }
     }
 
+    private static readonly System.Text.RegularExpressions.Regex ClockPattern = new(@"(?<!\d)(\d\d):(\d\d):(\d\d)(?!\d)");
+
     private ActivityChart? AlertChart()
     {
-        var log = _run.Blueprint.Scenario.Files.FirstOrDefault(f => f.Path.StartsWith("/var/log/", StringComparison.Ordinal))?.Content;
+        if (_run.Blueprint.Chart is not { } spec) return null;
+        var log = _run.Blueprint.Scenario.Files.FirstOrDefault(f => f.Path == spec.File)?.Content;
         if (log is null) return null;
         var slots = new int[12];
         foreach (var line in log.Split('\n'))
         {
-            if (!line.Contains("Failed", StringComparison.Ordinal)) continue;
-            var parts = line.Split(' ', StringSplitOptions.RemoveEmptyEntries);
-            if (parts.Length < 3 || !TimeSpan.TryParse(parts[2], CultureInfo.InvariantCulture, out var time)) continue;
-            var slot = (int)(time.TotalMinutes / 30);
+            if (!line.Contains(spec.Keyword, StringComparison.Ordinal)) continue;
+            var match = ClockPattern.Match(line);
+            if (!match.Success) continue;
+            var minutes = int.Parse(match.Groups[1].Value, CultureInfo.InvariantCulture) * 60 + int.Parse(match.Groups[2].Value, CultureInfo.InvariantCulture);
+            var slot = (minutes - spec.StartHour * 60 + 1440) % 1440 / spec.SlotMinutes;
             if (slot is >= 0 and < 12) slots[slot]++;
         }
         var max = slots.Max();
+        var perLabel = Math.Max(1, 60 / spec.SlotMinutes);
         return new ActivityChart
         {
             Values = slots,
-            Labels = Enumerable.Range(0, 12).Select(i => i % 2 == 0 ? $"{i / 2:00}h" : "").ToArray(),
+            Labels = Enumerable.Range(0, 12).Select(i =>
+            {
+                var at = spec.StartHour * 60 + i * spec.SlotMinutes;
+                return i % perLabel == 0 ? $"{at / 60 % 24:00}h{(at % 60 == 0 ? "" : $"{at % 60:00}")}" : "";
+            }).ToArray(),
             Highlight = slots.Select(v => max > 0 && v >= max * 0.6).ToArray(),
-            Unit = "échecs SSH / 30 min",
+            Unit = spec.Unit,
             CustomMinimumSize = new Vector2(0, 190)
         };
     }
@@ -388,7 +397,7 @@ public partial class Workstation : Control, IRefreshable
     private void ActionBar()
     {
         var highlight = _run.Stage == MissionStage.Action;
-        var (panel, body) = Section("ACTIONS", _run.Side == MissionSide.Defense ? "Pare-feu et annuaire" : "Outils autorisés", highlight ? Accent : Line);
+        var (panel, body) = Section("ACTIONS", _run.Side == MissionSide.Defense ? _run.Blueprint.ActionsTitle : "Outils autorisés", highlight ? Accent : Line);
         _center.AddChild(panel);
         foreach (var action in _run.VisibleActions())
         {
@@ -404,7 +413,7 @@ public partial class Workstation : Control, IRefreshable
                 row.AddChild(Text("✓ " + action.Success, Small, Ok));
                 continue;
             }
-            var target = new LineEdit { PlaceholderText = action.Verb == "block" ? "adresse IP" : "cible", SizeFlagsHorizontal = SizeFlags.ExpandFill,
+            var target = new LineEdit { PlaceholderText = action.Placeholder, SizeFlagsHorizontal = SizeFlags.ExpandFill,
                 CustomMinimumSize = new Vector2(0, 38), MaxLength = 64 };
             _targets.Add(target);
             target.FocusEntered += () => _lastTarget = target;
@@ -423,7 +432,7 @@ public partial class Workstation : Control, IRefreshable
                 Render();
             }
             target.TextSubmitted += _ => Go();
-            row.AddChild(Button(action.Verb == "block" ? "Bloquer" : "Exécuter", ButtonKind.Danger, Go));
+            row.AddChild(Button(action.Button, ButtonKind.Danger, Go));
         }
         _lastTarget ??= _targets.FirstOrDefault();
         if (highlight || _run.Blueprint.Actions.Any(a => _run.IsApplied(a.Id)))
@@ -439,7 +448,7 @@ public partial class Workstation : Control, IRefreshable
     private void PushLive()
     {
         if (_live is null) return;
-        var line = _run.LiveLine(3600 * 3 + _liveTick++ * 3);
+        var line = _run.LiveLine(_run.Blueprint.LiveStart + _liveTick++ * 3);
         var lines = (_live.GetParsedText() + line).Split('\n', StringSplitOptions.RemoveEmptyEntries).TakeLast(4).ToArray();
         _live.Clear();
         foreach (var l in lines)

@@ -224,6 +224,14 @@ public static partial class HubExtensions
     {
         if (profile.Completed("OP-01"))
             yield return ("MIRA", "Kivu Systems a appliqué tes recommandations. Ils redemandent GHOST pour la suite : beau premier dossier.");
+        if (profile.Completed("OP-04"))
+            yield return ("MIRA", "Ndovu Logistique active le MFA sur son VPN cette semaine. Ton rapport a convaincu la direction.");
+        if (profile.Completed("OP-03"))
+            yield return ("SAM", "Baobab Market a sorti ses sauvegardes du site et prévenu ses clients. Propre.");
+        if (profile.Completed("OP-02"))
+            yield return ("MIRA", "Lumen Santé a remercié la personne qui a signalé l'e-mail devant toute l'équipe. Les signalements ont doublé.");
+        if (profile.Board.Count > 1)
+            yield return ("ECHO", "La même signature, dans plusieurs incidents sans lien. Garde ton tableau à jour.");
         if (profile.Board.Count > 0)
             yield return ("NULL", "0x4E554C4C");
         if (profile.Completed("OP-01"))

@@ -196,8 +196,17 @@ public partial class StationApp : Control
             Profile.Board.Add("OP-01");
             if (DetectionRule.TryParse("title: Force brute SSH\nkeywords: Failed password\nthreshold: 20", out var rule, out _)) Profile.Rules.Add(rule);
         }
-        var run = new MissionRun(NightShiftMission.Instance, 20261219, Profile.Guidance);
+        IMissionDefinition definition = NightShiftMission.Instance;
+        if (System.Text.RegularExpressions.Regex.Match(scene, "^op(0[1-8])-(.+)$") is { Success: true } m && MissionCatalog.TryGet("OP-" + m.Groups[1].Value, out var picked))
+        {
+            definition = picked!;
+            scene = m.Groups[2].Value;
+            foreach (var d in MissionCatalog.All.TakeWhile(d => d.Id != definition.Id))
+                Profile.Missions[d.Id] = new MissionRecord { Runs = 1, Completions = 1, BestScore = 1300, BestGrade = "A" };
+        }
+        var run = new MissionRun(definition, 20261219, Profile.Guidance);
         var f = run.Blueprint.Scenario.Facts;
+        var first = run.Blueprint.Actions[0];
         if (scene.StartsWith("boot")) Show(new BootScreen(this));
         else if (scene.StartsWith("replay")) Show(new ReplayScreen(this, run.Blueprint, ShowHub, scene.Length > 6 ? scene[6] - '0' : 0));
         else if (scene.StartsWith("hub")) ShowHub();
@@ -211,15 +220,22 @@ public partial class StationApp : Control
             if (scene.StartsWith("enquete"))
             {
                 run.Execute("cat brief.txt");
-                if (!scene.Contains("recrue")) { run.Answer("1", f["attacker"]); run.Tick(300); }
+                if (!scene.Contains("recrue")) { run.Answer("1", run.Blueprint.Scenario.Objectives[0].Expected); run.Tick(300); }
             }
             if (scene is "action" or "report" or "debrief") foreach (var o in run.Blueprint.Scenario.Objectives) run.Answer(o.Id, o.Expected);
-            if (scene is "action") run.Apply("block", f["attacker"]);
-            if (scene is "report" or "debrief") { run.Apply("block", f["attacker"]); run.Apply("block-relay", f["relay"]); run.Apply("disable", f["victim"]); }
-            if (scene is "debrief") run.SubmitReport(new[] { "keys", "mfa", "reboot" }, new[] { "T1110.001", "T1078" });
+            if (scene is "action") run.Apply(first.Id, first.Expected);
+            if (scene is "report" or "debrief")
+            {
+                foreach (var a in run.Blueprint.Actions.Where(a => a.RevealedBy is null)) run.Apply(a.Id, a.Expected);
+                foreach (var a in run.Blueprint.Actions.Where(a => a.RevealedBy is not null)) run.Apply(a.Id, a.Expected);
+            }
+            if (scene is "debrief") run.SubmitReport(run.Blueprint.Recommendations.Take(3).Select(c => c.Id).Append(run.Blueprint.Recommendations[^1].Id),
+                run.Blueprint.Techniques.Where(c => c.Correct).Select(c => c.Id));
             var station = new Workstation(this, run);
             Show(station);
-            if (scene.StartsWith("enquete")) station.CallDeferred(Workstation.MethodName.RunCommand, scene.Contains("recrue") ? "head -n 5 /var/log/auth.log" : "grep Failed /var/log/auth.log | grep -oE 'from [0-9.]+' | sort | uniq -c | sort -rn | head -n 3");
+            if (scene.StartsWith("enquete")) station.CallDeferred(Workstation.MethodName.RunCommand, scene.Contains("recrue")
+                ? run.Blueprint.Tutorial[Math.Min(2, run.Blueprint.Tutorial.Count - 1)].Example
+                : run.Blueprint.ExpertCommands[0].Replace("<adresse>", run.Blueprint.Scenario.Objectives[0].Expected).Replace("<domaine>", run.Blueprint.Scenario.Objectives[0].Expected));
         }
         for (var i = 0; i < (scene.StartsWith("boot") ? 400 : 40); i++) await ToSignal(GetTree(), SceneTree.SignalName.ProcessFrame);
         GetViewport().GetTexture().GetImage().SavePng(path);
@@ -267,6 +283,23 @@ public partial class StationApp : Control
         ShowHub();
         await ToSignal(GetTree(), SceneTree.SignalName.ProcessFrame);
         if (!Profile.Board.Contains("OP-01")) failures.Add("pinned signature missing from the board");
+        // Every mission of the catalog renders at each stage.
+        foreach (var definition in MissionCatalog.All)
+        {
+            var other = new MissionRun(definition, 11, GuidanceLevel.Recrue);
+            var view = new Workstation(this, other);
+            Show(view);
+            await ToSignal(GetTree(), SceneTree.SignalName.ProcessFrame);
+            other.OpenAlert(); other.AcceptContract();
+            await ToSignal(GetTree(), SceneTree.SignalName.ProcessFrame);
+            foreach (var o in other.Blueprint.Scenario.Objectives) other.Answer(o.Id, o.Expected);
+            foreach (var a in other.Blueprint.Actions.OrderBy(a => a.RevealedBy is null ? 0 : 1)) other.Apply(a.Id, a.Expected);
+            other.SubmitReport(Array.Empty<string>(), Array.Empty<string>());
+            await ToSignal(GetTree(), SceneTree.SignalName.ProcessFrame);
+            if (other.Stage != MissionStage.Debrief) failures.Add($"{definition.Id} did not reach the debrief");
+            Show(new ReplayScreen(this, other.Blueprint, ShowHub));
+            await ToSignal(GetTree(), SceneTree.SignalName.ProcessFrame);
+        }
         // Every R4 screen opens on the sandbox profile.
         foreach (var screen in new Control[] { new RulesScreen(this, ShowHub), new BoardScreen(this, ShowHub), new LabScreen(this) })
         {

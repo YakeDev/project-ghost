@@ -119,7 +119,7 @@ public partial class DebriefView : ScrollContainer
             r.AddChild(Text($"{line.Points}/{line.Max}", Small, Muted, wrap: false));
         }
 
-        var (timeline, tl) = Section("1", "La nuit, minute par minute");
+        var (timeline, tl) = Section("1", "L'incident, minute par minute");
         page.AddChild(timeline);
         foreach (var entry in _run.Blueprint.Timeline)
         {
@@ -171,12 +171,14 @@ public partial class DebriefView : ScrollContainer
         var (next, nb) = Section("ECHO", "La suite", Accent, PanelRaised);
         page.AddChild(next);
         nb.AddChild(Text(_run.Blueprint.NextHook, Large, Ink));
-        var buttons = new HBoxContainer();
+        var buttons = new HFlowContainer();
+        buttons.AddThemeConstantOverride("h_separation", 8);
+        buttons.AddThemeConstantOverride("v_separation", 8);
         nb.AddChild(buttons);
         var hub = Button("Retour au hub  ›", ButtonKind.Primary, _app.ShowHub, 240);
         buttons.AddChild(hub);
         if (_run.Blueprint.Reconstruction.Count > 0)
-            buttons.AddChild(Button("Miroir : revoir la nuit pas à pas", ButtonKind.Secondary,
+            buttons.AddChild(Button("Miroir : revoir l'incident pas à pas", ButtonKind.Secondary,
                 () => _app.Show(new ReplayScreen(_app, _run.Blueprint, _app.ShowHub))));
         if (MissionCatalog.TryGet(_run.Blueprint.Id, out var definition))
             buttons.AddChild(Button("Rejouer (nouvelle graine)", ButtonKind.Secondary, () => _app.StartMission(definition!, _app.Profile.Guidance)));

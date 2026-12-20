@@ -87,7 +87,14 @@ public sealed record MissionAction(
     public string? Threat { get; init; }
     /// <summary>What a teammate says when this action triggers a reaction.</summary>
     public string? Reaction { get; init; }
+    /// <summary>Hint shown in the empty target field.</summary>
+    public string Placeholder { get; init; } = "cible";
+    /// <summary>Text of the button that applies the action.</summary>
+    public string Button { get; init; } = "Exécuter";
 }
+
+/// <summary>The alert's activity chart: lines of <see cref="File"/> containing <see cref="Keyword"/>, counted per slot.</summary>
+public sealed record AlertChartSpec(string File, string Keyword, string Unit, int StartHour, int SlotMinutes, string Caption);
 
 public sealed record ReportChoice(string Id, string Text, bool Correct, string Explanation);
 
@@ -154,6 +161,18 @@ public sealed record MissionBlueprint(
 
     /// <summary>Hidden detail a careful operator can pin to the investigation board (NULL's signature).</summary>
     public string? Anomaly { get; init; }
+
+    /// <summary>The alert screen's chart (null: no chart).</summary>
+    public AlertChartSpec? Chart { get; init; }
+
+    /// <summary>Low-priority alerts shown under the real one, for realism.</summary>
+    public IReadOnlyList<(string Level, string Title)> QuietAlerts { get; init; } = Array.Empty<(string, string)>();
+
+    /// <summary>Clock of the first live log line, in seconds after midnight.</summary>
+    public int LiveStart { get; init; } = 3 * 3600;
+
+    /// <summary>Title of the actions panel (which tools the operator controls).</summary>
+    public string ActionsTitle { get; init; } = "Pare-feu et annuaire";
 }
 
 /// <summary>A mission type the game can generate.</summary>
