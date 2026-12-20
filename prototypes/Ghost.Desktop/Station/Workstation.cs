@@ -27,6 +27,15 @@ public partial class Workstation : Control, IRefreshable
     private RichTextLabel? _live;
     private readonly List<LineEdit> _targets = new();
     private LineEdit? _lastTarget;
+    private bool IsNightShift => _run.Blueprint.Id == NightShiftMission.Instance.Id;
+    private bool _compact;
+    private Control? _panorama;
+    private Button? _panoramaToggle;
+    private LineEdit? _answer;
+    private string _answerDraft = "", _draftQuestion = "";
+    private enum Tool { Terminal, Journal, Activity, Actions }
+    private Tool _selectedTool;
+    private readonly Dictionary<Tool, (Button Button, Control Page)> _tools = new();
     private string _echoReply = "";
     private string _lastHint = "";
     private double _saveTimer, _liveTimer;
@@ -89,7 +98,21 @@ public partial class Workstation : Control, IRefreshable
         title.AddThemeConstantOverride("separation", 0);
         title.AddChild(Text($"{_run.Blueprint.Code} · {_run.Blueprint.Title.ToUpperInvariant()}", Body, Ink, Bold, false));
         title.AddChild(Text($"{Chrome.SideName(_run.Side)} · {_run.Blueprint.Client}", Small, _run.Side == MissionSide.Defense ? Ok : Danger, Bold, false));
-        root.AddChild(Chrome.TopBar(_app, title, Rebuild, Leave));
+        var top = new HBoxContainer();
+        top.AddChild(title);
+        title.SizeFlagsHorizontal = SizeFlags.ExpandFill;
+        root.AddChild(Chrome.TopBar(_app, top, Rebuild, Leave, "Bureau"));
+        if (IsNightShift)
+        {
+            _panorama = GD.Load<PackedScene>("res://Station/NightShiftBanner.tscn").Instantiate<Control>();
+            root.AddChild(_panorama);
+            _panoramaToggle = Button("", ButtonKind.Quiet, () =>
+            {
+                _compact = !_compact;
+                UpdatePanorama();
+            });
+            top.AddChild(_panoramaToggle);
+        }
 
         // Mission bar: where the mission stands, the incident clock, the score.
         var missionBar = new PanelContainer();
@@ -116,11 +139,11 @@ public partial class Workstation : Control, IRefreshable
         body.AddThemeConstantOverride("separation", 14);
         margin.AddChild(body);
 
-        _left = Column(body, 300);
+        _left = Column(body, Body > 18 ? 334 : 300);
         _center = new VBoxContainer { SizeFlagsHorizontal = SizeFlags.ExpandFill, SizeFlagsVertical = SizeFlags.ExpandFill };
         _center.AddThemeConstantOverride("separation", 12);
         body.AddChild(_center);
-        _right = Column(body, 330);
+        _right = Column(body, Body > 18 ? 350 : 314);
 
         root.AddChild(Chrome.StatusStrip($"{_run.Blueprint.Client} · {Host()} · graine {_run.Seed}", out _traffic, out _status));
         _traffic.Alarm = !_run.ActionsDone && _run.Side == MissionSide.Defense;
@@ -129,7 +152,7 @@ public partial class Workstation : Control, IRefreshable
 
     private static VBoxContainer Column(HBoxContainer body, int width)
     {
-        var scroll = new ScrollContainer { CustomMinimumSize = new Vector2(width, 0), HorizontalScrollMode = ScrollContainer.ScrollMode.Disabled,
+        var scroll = new ScrollContainer { CustomMinimumSize = new Vector2(width, 0), HorizontalScrollMode = ScrollContainer.ScrollMode.Disabled, FollowFocus = true,
             SizeFlagsVertical = SizeFlags.ExpandFill };
         body.AddChild(scroll);
         var column = new VBoxContainer { SizeFlagsHorizontal = SizeFlags.ExpandFill };
@@ -140,6 +163,10 @@ public partial class Workstation : Control, IRefreshable
 
     private void Render()
     {
+        _tools.Clear();
+        _answer = null;
+        _lastTarget = null;
+        UpdatePanorama();
         foreach (var column in new[] { _left, _center, _right })
             foreach (var child in column.GetChildren())
                 if (child != _terminal) child.QueueFree();
@@ -149,6 +176,7 @@ public partial class Workstation : Control, IRefreshable
         _signature = Signature();
         _stepper.Current = (int)_run.Stage;
         _stepper.QueueRedraw();
+        _left.GetParent<ScrollContainer>().ScrollVertical = 0;
         RenderLeft();
         RenderCenter();
         RenderRight();
@@ -161,6 +189,7 @@ public partial class Workstation : Control, IRefreshable
         _score.Text = $"{report.Solved}/{report.Total} · {report.Score} pts";
         _chain.Elapsed = _run.ElapsedSeconds;
         _chain.Stopped = _run.ActionsDone;
+        _chain.Paused = _run.TutorialActive || _run.Stage < MissionStage.Enquete;
         _chain.QueueRedraw();
         _status.Text = $"niveau {_run.Guidance.Label()} · erreurs {report.WrongAttempts} · indices {report.HintsUsed} · temps {TimeSpan.FromSeconds(_run.ElapsedSeconds):mm\\:ss}";
     }
@@ -169,7 +198,7 @@ public partial class Workstation : Control, IRefreshable
 
     private void RenderLeft()
     {
-        var (now, body) = Section("01", "Maintenant", Accent, PanelRaised);
+        var (now, body) = Section("01", "Objectif en cours", Accent, Color.FromHtml("#211F1B"));
         _left.AddChild(now);
         switch (_run.Stage)
         {
@@ -230,7 +259,11 @@ public partial class Workstation : Control, IRefreshable
         if (next is null) return;
         body.AddChild(Text($"QUESTION {next.Id} / {_run.Operation.Objectives().Count}", Small, Accent, Bold));
         body.AddChild(Text(next.Prompt, Large, Ink, Bold));
-        var answer = new LineEdit { PlaceholderText = "ta réponse, telle que la preuve l'écrit", CustomMinimumSize = new Vector2(0, 40), MaxLength = 120 };
+        var answer = new LineEdit { PlaceholderText = "Ta réponse", CustomMinimumSize = new Vector2(0, 40), MaxLength = 120 };
+        if (_draftQuestion != next.Id) { _draftQuestion = next.Id; _answerDraft = ""; }
+        _answer = answer;
+        answer.Text = _answerDraft;
+        answer.TextChanged += text => _answerDraft = text;
         body.AddChild(answer);
         var row = new HBoxContainer();
         body.AddChild(row);
@@ -244,18 +277,18 @@ public partial class Workstation : Control, IRefreshable
             _terminal.Print($"submit {next.Id} {answer.Text.Trim()}", Faint);
             _terminal.Print(result.Output, ok ? Ok : Warning);
             Save();
-            if (ok) Render();
+            if (ok) { _selectedTool = Tool.Terminal; Render(); }
             else { feedback.Text = result.Output; feedback.AddThemeColorOverride("font_color", Warning); answer.SelectAll(); }
         }
         answer.TextSubmitted += _ => Submit();
-        row.AddChild(Button("Valider la réponse", ButtonKind.Primary, Submit));
+        row.AddChild(Button("Valider  ›", ButtonKind.Primary, Submit));
         if (_run.Guidance == GuidanceLevel.Operateur)
         {
             var used = next.HintsUsed;
             var total = _run.Blueprint.Scenario.Objectives.First(o => o.Id == next.Id).Hints.Count;
             var tiers = new[] { "Rappel", "Piste", "Démonstration" };
             if (used < total)
-                row.AddChild(Button($"{tiers[Math.Min(used, 2)]} (−50)", ButtonKind.Quiet, () =>
+                body.AddChild(Button($"{tiers[Math.Min(used, 2)]} (−50)", ButtonKind.Quiet, () =>
                 {
                     _lastHint = _run.Hint(next.Id).Output;
                     StationAudio.Play(Cue.Message);
@@ -274,9 +307,14 @@ public partial class Workstation : Control, IRefreshable
     {
         switch (_run.Stage)
         {
-            case MissionStage.Alerte: AlertQueue(); break;
-            case MissionStage.Contrat: ContractView(); break;
+            case MissionStage.Alerte: ScrollingBrief(AlertQueue); break;
+            case MissionStage.Contrat: ScrollingBrief(ContractView); break;
+            case MissionStage.Enquete when IsNightShift && _run.Guidance == GuidanceLevel.Recrue:
+                InvestigationTools();
+                break;
             case MissionStage.Enquete or MissionStage.Action:
+                _terminal.Show();
+                _terminal.RefreshType();
                 _center.AddChild(_terminal);
                 ActionBar();
                 _terminal.Focus();
@@ -286,10 +324,103 @@ public partial class Workstation : Control, IRefreshable
         }
     }
 
-    private void AlertQueue()
+    // The illustration never takes space from containment controls or a large-font layout.
+    private void UpdatePanorama()
+    {
+        if (_panorama is null || _panoramaToggle is null) return;
+        var available = Body <= 18 && (_run.Stage != MissionStage.Action) &&
+            (_run.Stage != MissionStage.Enquete || _run.Guidance == GuidanceLevel.Recrue);
+        _panoramaToggle.Visible = available;
+        _panorama.Visible = available && !_compact;
+        _panoramaToggle.Text = _compact ? "Afficher le décor" : "Masquer le décor";
+    }
+
+    private void ScrollingBrief(Action<VBoxContainer> populate)
+    {
+        var scroll = new ScrollContainer
+        {
+            SizeFlagsVertical = SizeFlags.ExpandFill,
+            HorizontalScrollMode = ScrollContainer.ScrollMode.Disabled,
+            FollowFocus = true
+        };
+        var content = new VBoxContainer { SizeFlagsHorizontal = SizeFlags.ExpandFill, SizeFlagsVertical = SizeFlags.ExpandFill };
+        _center.AddChild(scroll);
+        scroll.AddChild(content);
+        populate(content);
+    }
+
+    private void InvestigationTools()
+    {
+        var tabs = new HBoxContainer();
+        tabs.AddThemeConstantOverride("separation", 5);
+        _center.AddChild(tabs);
+        void AddTool(Tool tool, string label, Control page)
+        {
+            var button = Button(label, ButtonKind.Quiet, () => SelectTool(tool));
+            button.SizeFlagsHorizontal = SizeFlags.ExpandFill;
+            button.AddThemeFontSizeOverride("font_size", Math.Min(Body, 16));
+            tabs.AddChild(button);
+            page.Visible = tool == _selectedTool;
+            _center.AddChild(page);
+            _tools[tool] = (button, page);
+        }
+
+        _terminal.RefreshType();
+        AddTool(Tool.Terminal, "Terminal", _terminal);
+        // The interactive journal reads OP-01's SSH log; other missions keep the terminal and their own chart.
+        if (NightShiftJournal.Read(_run.Blueprint.Scenario).Count > 0)
+        {
+        var journal = new VBoxContainer { SizeFlagsVertical = SizeFlags.ExpandFill };
+        journal.AddChild(Text("auth.log · Sélectionne une heure, un compte ou une adresse, puis valide ta réponse à gauche.", Small, Muted));
+        journal.AddChild(JournalView.Build(_run.Blueprint, value =>
+        {
+            if (_answer is null || !IsInstanceValid(_answer)) return;
+            _answer.Text = _answerDraft = value;
+        }));
+        AddTool(Tool.Journal, "Journal", journal);
+        }
+        if (AlertChart() is { } graph)
+        {
+            var spec = _run.Blueprint.Chart;
+            var (panel, body) = Section(_run.Blueprint.Code,
+                spec is null ? "Activité de la nuit" : $"{spec.Unit} · {System.IO.Path.GetFileName(spec.File)}");
+            panel.SizeFlagsVertical = SizeFlags.ExpandFill;
+            graph.SizeFlagsVertical = SizeFlags.ExpandFill;
+            body.AddChild(graph);
+            body.AddChild(Text($"Une barre correspond à {spec?.SlotMinutes ?? 30} minutes du journal de cette nuit.", Small, Muted));
+            AddTool(Tool.Activity, "Activité", panel);
+        }
+        var actions = new ScrollContainer { SizeFlagsVertical = SizeFlags.ExpandFill,
+            HorizontalScrollMode = ScrollContainer.ScrollMode.Disabled, FollowFocus = true };
+        var column = new VBoxContainer { SizeFlagsHorizontal = SizeFlags.ExpandFill };
+        actions.AddChild(column);
+        ActionBar(column);
+        AddTool(Tool.Actions, "Actions", actions);
+        SelectTool(_tools.ContainsKey(_selectedTool) ? _selectedTool : Tool.Terminal);
+    }
+
+    private void SelectTool(Tool tool)
+    {
+        if (!_tools.ContainsKey(tool)) return;
+        _selectedTool = tool;
+        foreach (var (key, tab) in _tools)
+        {
+            tab.Page.Visible = key == tool;
+            tab.Button.AddThemeColorOverride("font_color", key == tool ? Accent : Muted);
+            tab.Button.AddThemeStyleboxOverride("normal", Box(key == tool ? AccentDim : Surface,
+                key == tool ? Accent : Line, padding: 8));
+        }
+        if (tool == Tool.Terminal) _terminal.Focus();
+    }
+
+    internal void OpenJournal() => SelectTool(Tool.Journal);
+    internal void OpenTerminal() => SelectTool(Tool.Terminal);
+    internal string PendingAnswer => _answer?.Text ?? "";
+
+    private void AlertQueue(VBoxContainer content)
     {
         var (queue, list) = Section("SIEM", "File d'alertes", Danger);
-        _center.AddChild(queue);
+        content.AddChild(queue);
         var alert = _run.Blueprint.Alert;
         var hot = new PanelContainer();
         hot.AddThemeStyleboxOverride("panel", Box(DangerDim, Danger, padding: 14));
@@ -314,23 +445,23 @@ public partial class Workstation : Control, IRefreshable
             quiet.AddChild(Text(title, Small, Faint));
         }
 
-        RuleResults();
+        RuleResults(content);
 
         var (detail, body) = Section("ANALYSE", "Ce que le SIEM a vu");
         detail.SizeFlagsVertical = SizeFlags.ExpandFill;
-        _center.AddChild(detail);
+        content.AddChild(detail);
         body.AddChild(Text(alert.Detail, Body, Ink));
         var chart = AlertChart();
         if (chart is not null) { chart.SizeFlagsVertical = SizeFlags.ExpandFill; body.AddChild(chart); }
         if (_run.Blueprint.Chart is { } spec) body.AddChild(Text(spec.Caption, Small, Muted));
     }
 
-    private void RuleResults()
+    private void RuleResults(VBoxContainer content)
     {
         if (_app.Profile.Rules.Count == 0) return;
         var reports = RuleEngine.Run(_app.Profile.Rules, _run.Blueprint.Scenario);
         var (panel, body) = Section("RÈGLES", $"Tes règles de détection · {reports.Count} déclenchée(s)", reports.Count > 0 ? Warning : Line);
-        _center.AddChild(panel);
+        content.AddChild(panel);
         if (reports.Count == 0) body.AddChild(Text("Aucune de tes règles ne s'est déclenchée sur cette nuit.", Small, Faint));
         foreach (var report in reports.Take(4))
         {
@@ -372,11 +503,11 @@ public partial class Workstation : Control, IRefreshable
         };
     }
 
-    private void ContractView()
+    private void ContractView(VBoxContainer content)
     {
         var (panel, body) = Section("CONTRAT", $"Mandat · {_run.Blueprint.Client}", Accent);
         panel.SizeFlagsVertical = SizeFlags.ExpandFill;
-        _center.AddChild(panel);
+        content.AddChild(panel);
         body.AddChild(Text(_run.Blueprint.Contract, Large, Ink));
         body.AddChild(Caption("A", "Périmètre"));
         foreach (var line in _run.Blueprint.Scope)
@@ -388,17 +519,17 @@ public partial class Workstation : Control, IRefreshable
                            string.Join(", ", _run.Blueprint.Actions.Where(a => a.RevealedBy is null).Select(a => a.Label.ToLowerInvariant())) + ".", Body, Ink));
         body.AddChild(Text($"{_run.Blueprint.Scenario.Objectives.Count + 2}.  Rendre un rapport.", Body, Ink));
         body.AddChild(Text("Chaque réponse doit venir d'une preuve. Le moteur vérifie tout contre les événements simulés.", Small, Muted));
-        var accept = Button("Accepter le contrat et ouvrir le terminal  ›", ButtonKind.Primary, () => { _run.AcceptContract(); Save(); }, 0);
+        var accept = Button("Accepter et ouvrir le terminal  ›", ButtonKind.Primary, () => { _run.AcceptContract(); Save(); }, 0);
         accept.SizeFlagsHorizontal = SizeFlags.ShrinkBegin;
         body.AddChild(accept);
         accept.CallDeferred(Control.MethodName.GrabFocus);
     }
 
-    private void ActionBar()
+    private void ActionBar(VBoxContainer? targetColumn = null)
     {
         var highlight = _run.Stage == MissionStage.Action;
         var (panel, body) = Section("ACTIONS", _run.Side == MissionSide.Defense ? _run.Blueprint.ActionsTitle : "Outils autorisés", highlight ? Accent : Line);
-        _center.AddChild(panel);
+        (targetColumn ?? _center).AddChild(panel);
         foreach (var action in _run.VisibleActions())
         {
             var row = new HBoxContainer();
@@ -482,7 +613,7 @@ public partial class Workstation : Control, IRefreshable
                 v.AddThemeConstantOverride("separation", 4);
                 item.AddChild(v);
                 v.AddChild(Text($"{card.ObjectiveId} · {card.Question}", Small, Muted));
-                v.AddChild(Text(card.Answer, Large, Accent, Bold));
+                v.AddChild(Text(card.Answer, Large, Ok, Bold));
                 if (card.Proof.Length > 0) v.AddChild(Text(card.Proof, Small, Faint));
                 var value = card.Answer;
                 item.GuiInput += e =>
@@ -502,7 +633,7 @@ public partial class Workstation : Control, IRefreshable
             var row = new VBoxContainer();
             row.AddThemeConstantOverride("separation", 2);
             inbox.AddChild(row);
-            row.AddChild(Text(m.From, Small, m.From == "ECHO" ? Accent : m.From == "MIRA" ? Warning : Ok, Bold, false));
+            row.AddChild(Text(m.From, Small, m.From == "ECHO" ? Ok : m.From == "MIRA" ? Warning : Ok, Bold, false));
             row.AddChild(Text(m.Text, Body, Ink));
         }
 
@@ -540,14 +671,18 @@ public partial class Workstation : Control, IRefreshable
     private void Tutorial()
     {
         var step = _run.CurrentTutorial!;
-        var (panel, body) = Section("ECHO", $"Pas à pas · étape {_run.TutorialIndex + 1}/{_run.Blueprint.Tutorial.Count}", Accent, PanelRaised);
+        var (panel, body) = Section("ECHO", $"Pas à pas · étape {_run.TutorialIndex + 1}/{_run.Blueprint.Tutorial.Count}", Ok, Color.FromHtml("#0F1E26"));
         _right.AddChild(panel);
         body.AddChild(Text(step.Instruction, Large, Ink, Bold));
-        var chip = Button(step.Example, ButtonKind.Secondary, () => _terminal.Paste(step.Example.Replace("<adresse>", _run.Evidence().FirstOrDefault()?.Answer ?? "<adresse>")));
+        var chip = Button(step.Example, ButtonKind.Secondary, () =>
+        {
+            SelectTool(Tool.Terminal);
+            _terminal.Paste(step.Example.Replace("<adresse>", _run.Evidence().FirstOrDefault()?.Answer ?? "<adresse>"));
+        });
         chip.AddThemeFontOverride("font", Regular);
         chip.AddThemeFontSizeOverride("font_size", Small);
         chip.AutowrapMode = TextServer.AutowrapMode.Arbitrary;
-        chip.AddThemeColorOverride("font_color", Accent);
+        chip.AddThemeColorOverride("font_color", Ok);
         chip.TooltipText = "Clique pour la mettre dans le terminal, puis appuie sur Entrée";
         body.AddChild(chip);
         body.AddChild(Text(step.Explanation, Body, Muted));
@@ -559,7 +694,7 @@ public partial class Workstation : Control, IRefreshable
 
     private void EchoBox()
     {
-        var (panel, body) = Section("ECHO", "Mentor", Accent, PanelRaised);
+        var (panel, body) = Section("ECHO", "Mentor", Ok, Color.FromHtml("#0F1E26"));
         _right.AddChild(panel);
         if (_lastHint.Length > 0) body.AddChild(Text(_lastHint, Body, Warning));
         body.AddChild(Text(_run.Guidance == GuidanceLevel.Expert
@@ -651,6 +786,6 @@ public partial class Workstation : Control, IRefreshable
     private void Leave()
     {
         Save();
-        _app.ShowHub();
+        _app.ShowDesktop();
     }
 }

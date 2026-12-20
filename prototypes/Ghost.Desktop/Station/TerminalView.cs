@@ -59,7 +59,7 @@ public partial class TerminalView : PanelContainer
         var row = new HBoxContainer();
         row.AddThemeConstantOverride("separation", 8);
         column.AddChild(row);
-        _promptLabel = Text(_prompt(), Body, Accent, Bold, false);
+        _promptLabel = Text(_prompt(), Body, Ok, Bold, false);
         _promptLabel.VerticalAlignment = VerticalAlignment.Center;
         row.AddChild(_promptLabel);
         _input = new TerminalInput
@@ -70,7 +70,7 @@ public partial class TerminalView : PanelContainer
         };
         var flat = Box(new Color(0, 0, 0, 0), new Color(0, 0, 0, 0), padding: 2);
         _input.AddThemeStyleboxOverride("normal", flat);
-        _input.AddThemeStyleboxOverride("focus", flat);
+        _input.AddThemeStyleboxOverride("focus", Box(Colors.Transparent, LineBright, padding: 2));
         _input.AddThemeFontOverride("font", Regular);
         _input.AddThemeFontSizeOverride("font_size", Body);
         row.AddChild(_input);
@@ -84,6 +84,14 @@ public partial class TerminalView : PanelContainer
         };
         foreach (var (text, color) in _buffer) Write(text, color);
         _buffer.Clear();
+    }
+
+    public void RefreshType()
+    {
+        if (_output is null) return;
+        _output.AddThemeFontSizeOverride("normal_font_size", Body);
+        _input.AddThemeFontSizeOverride("font_size", Body);
+        _promptLabel.AddThemeFontSizeOverride("font_size", Body);
     }
 
     public void Focus() => _input?.CallDeferred(Control.MethodName.GrabFocus);
@@ -123,7 +131,7 @@ public partial class TerminalView : PanelContainer
         value = value.Trim();
         if (value.Length == 0) return;
         if (value is "clear" or "cls") { Clear(); _input.Clear(); return; }
-        Print($"{_prompt()} {value}", Accent);
+        Print($"{_prompt()} {value}", Ok);
         var result = _execute(value);
         if (result.Output.Length > 0) Print(result.Output, result.IsSuccess ? Ink : Danger);
         if (!result.IsSuccess) StationAudio.Play(Cue.Error);
