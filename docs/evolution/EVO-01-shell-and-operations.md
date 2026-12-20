@@ -15,7 +15,7 @@ and a first operation where every answer is checked against generated evidence.
 - The GEN-01 spike `VirtualTerminal` is kept as is (it is the legacy spike and its checks pin its exact outputs).
 
 ## OP-01 Night Shift (`src/Ghost.Core/Operations`)
-An SSH brute force against the fictional gateway `kivu-gw`, reconstructed from `/var/log/auth.log` (~150 lines).
+An SSH brute force against the fictional gateway `kivu-gw`, reconstructed from `/var/log/auth.log` (about 100 to 160 lines depending on the seed).
 - Generated from a seed with SplitMix64: attacker, victim account, timing, noise scanners and staff logins change every run. Same seed, same world.
 - Only RFC 5737 documentation addresses and a private office range appear; all names are fictional.
 - Objectives: attacker IP, compromised account, time of first successful login, number of failed attempts. The player proves them with `submit <id> <answer>`.
