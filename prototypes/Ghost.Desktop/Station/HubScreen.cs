@@ -300,6 +300,22 @@ public static partial class HubExtensions
             bb.AddChild(Button("Ouvrir le tableau", ButtonKind.Secondary, () => app.Show(new BoardScreen(app, app.ShowHub))));
             yield return board;
         }
+        if (app.Profile.Completed("OP-02"))
+        {
+            var (watch, wb) = Section("10", "Garde de nuit", Danger);
+            wb.AddChild(Text("Des alertes à la chaîne : escalader ou clore. Trois erreurs et la garde s'arrête.", Body, Ink));
+            wb.AddChild(Text(app.Profile.NightWatchBest == 0 ? "Aucune garde terminée." : $"Record : {app.Profile.NightWatchBest} pts", Small, Muted));
+            wb.AddChild(Button("Prendre la garde", ButtonKind.Secondary, () => app.Show(new NightWatchScreen(app))));
+            yield return watch;
+        }
+        if (app.Profile.Completed("OP-05"))
+        {
+            var (hunt, hb) = Section("11", "Chasse", Ok);
+            hb.AddChild(Text("Aucune alerte n'a sonné. Trois hypothèses, des journaux bruts : prouve ce qui se cache.", Body, Ink));
+            hb.AddChild(Text(app.Profile.HuntBest == 0 ? "Aucune chasse terminée." : $"Meilleur score : {app.Profile.HuntBest}", Small, Muted));
+            hb.AddChild(Button("Partir en chasse", ButtonKind.Secondary, () => app.Show(new HuntScreen(app))));
+            yield return hunt;
+        }
     }
 
     public static IEnumerable<Control> LabTools(StationApp app, MissionRun run)
