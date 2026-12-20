@@ -1,3 +1,5 @@
+using Ghost.Core.Shell;
+
 namespace Ghost.Core.World;
 
 public enum WorldStatus { Success, InvalidInput, NotFound, PermissionDenied, NotDirectory, IsDirectory }
@@ -65,17 +67,52 @@ public sealed class VirtualFileSystem
 
     internal WorldResult List(VirtualIdentity user, string cwd, string path = ".")
     {
-        var (status, node) = Resolve(user, cwd, path);
-        if (node is null) return Failure(status);
-        if (!node.Directory) return Failure(WorldStatus.NotDirectory);
-        if (!Allows(node, user, 4) || !Allows(node, user, 1))
-            return Failure(WorldStatus.PermissionDenied);
-        var prefix = node.Path == "/" ? "/" : node.Path + "/";
-        var children = _nodes.Keys.Where(p => p != node.Path && p.StartsWith(prefix, StringComparison.Ordinal))
-            .Select(p => p[prefix.Length..]).Where(p => !p.Contains('/'))
-            .OrderBy(p => p, StringComparer.Ordinal);
-        return new(WorldStatus.Success, string.Join("\n", children));
+        var (result, entries) = ListEntries(user, cwd, path);
+        return result.IsSuccess ? new(WorldStatus.Success, string.Join("\n", entries.Select(e => e.Name))) : result;
     }
+
+    internal (WorldResult Result, IReadOnlyList<ShellEntry> Entries) ListEntries(
+        VirtualIdentity user, string cwd, string path = ".")
+    {
+        var (status, node) = Resolve(user, cwd, path);
+        if (node is null) return (Failure(status), Array.Empty<ShellEntry>());
+        if (!node.Directory) return (Failure(WorldStatus.NotDirectory), Array.Empty<ShellEntry>());
+        if (!Allows(node, user, 4) || !Allows(node, user, 1))
+            return (Failure(WorldStatus.PermissionDenied), Array.Empty<ShellEntry>());
+        var children = Children(node).Select(c => Entry(c, c.Path[(c.Path.LastIndexOf('/') + 1)..])).ToArray();
+        return (new(WorldStatus.Success, ""), children);
+    }
+
+    /// <summary>Every node under a directory that the user may list, depth first, with full virtual paths.</summary>
+    internal (WorldResult Result, IReadOnlyList<ShellEntry> Entries) Walk(VirtualIdentity user, string cwd, string path)
+    {
+        var (status, node) = Resolve(user, cwd, path);
+        if (node is null) return (Failure(status), Array.Empty<ShellEntry>());
+        var found = new List<ShellEntry> { Entry(node, node.Path) };
+        void Visit(VirtualNode directory)
+        {
+            if (!Allows(directory, user, 4) || !Allows(directory, user, 1)) return;
+            foreach (var child in Children(directory))
+            {
+                found.Add(Entry(child, child.Path));
+                if (child.Directory) Visit(child);
+            }
+        }
+        if (node.Directory) Visit(node);
+        return (new(WorldStatus.Success, ""), found);
+    }
+
+    private IEnumerable<VirtualNode> Children(VirtualNode node)
+    {
+        var prefix = node.Path == "/" ? "/" : node.Path + "/";
+        return _nodes.Values
+            .Where(n => n.Path != node.Path && n.Path.StartsWith(prefix, StringComparison.Ordinal) &&
+                        !n.Path[prefix.Length..].Contains('/'))
+            .OrderBy(n => n.Path, StringComparer.Ordinal);
+    }
+
+    private static ShellEntry Entry(VirtualNode node, string name) =>
+        new(name, node.Directory, node.Mode, node.Owner, node.Group, node.Directory ? 4096 : node.Content.Length);
 
     internal WorldResult Read(VirtualIdentity user, string cwd, string? path)
     {
