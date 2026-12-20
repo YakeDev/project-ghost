@@ -11,13 +11,13 @@ Ce document décrivait l'intention de départ (cinq missions, bureau minimal). L
 - Huit opérations OP-01 à OP-08, à dominante défensive (détection, analyse de journaux, SIEM, règles de type Sigma, repères MITRE ATT&CK), avec choix moraux, certifications internes, Garde de nuit et Chasse.
 - Un shell simulé étendu (chaînage, redirections, plus de 40 outils Unix), sur un système de fichiers virtuel.
 - GHOST OS : un poste de travail simulé complet (micrologiciel, installation, connexion, verrouillage, bureau à fenêtres, intranet, bloc-notes, gestionnaire de tâches).
-- Une bibliothèque de 20 leçons avec quiz et commandes à essayer dans le terminal.
+- Une application « Cours » (20 fiches de référence liées aux opérations, avec quiz et commandes à essayer dans le terminal).
 - Un fil narratif (The Invisible War : Echo, MIRA, SAM, NULL) et des mondes générés à partir d'une graine, reproductibles.
 - Un mentor en ligne facultatif (voir T06 §1).
 
 **Décision 1 — le poste est assumé comme un vrai poste simulé.** La règle « ne pas prétendre être un vrai système d'exploitation » est abandonnée. GHOST OS imite un poste réel pour l'immersion. La frontière qui demeure : il reste une simulation fermée, sans lien avec l'hôte ni avec un réseau réel.
 
-**Décision 2 — la partie cours est assumée.** Le jeu n'évite plus d'être aussi un support d'étude : les leçons et quiz servent à approfondir les notions rencontrées. La règle « ne pas transformer le jeu en LMS » est abandonnée. Garde-fou : les cours restent au service de la pratique (les commandes à essayer renvoient au terminal), sans gestion d'utilisateurs ni suivi externe.
+**Décision 2 — les cours sont de la documentation de référence dans le jeu, pas un LMS.** L'application « Cours » de GHOST OS est la bibliothèque de l'analyste : des fiches courtes (« auth.log et SSH », « Filtrer : grep, cut, sort »…), chacune rattachée aux opérations où elle sert (« utile pour OP-01, OP-05 »), avec quiz et commandes à essayer dans le terminal. Elle existe pour que le créateur approfondisse les notions de cybersécurité rencontrées en jouant. La règle « ne pas transformer le jeu en LMS » reste valable : le jeu est conduit par les opérations, pas par un parcours de formation; aucune gestion d'utilisateurs, aucun suivi externe, aucune progression imposée par les cours.
 
 **Langue.** Le texte du jeu est en français (la §7 initiale prévoyait l'anglais avec aide française); identifiants et commandes restent inchangés.
 
