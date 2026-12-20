@@ -69,10 +69,29 @@ public partial class StationApp : Control
 
     // ---------- navigation ----------
 
+    /// <summary>The desktop is on screen: applications then open in its windows, like programs on a computer.</summary>
+    public bool Windowed => DesktopAlive;
+
+    private bool DesktopAlive => _desktop is not null && IsInstanceValid(_desktop) && _screen == _desktop;
+
+    /// <summary>What the player is looking at: the focused application window on the desktop, else the full screen.</summary>
+    public Control? Current => DesktopAlive && _desktop!.Call("focused_app").AsGodotObject() is Control app ? app : _screen;
+
+    private readonly Dictionary<string, Control> _apps = new(StringComparer.Ordinal);
+
     public void Show(Control screen)
     {
+        if (DesktopAlive && screen is not BootScreen)
+        {
+            var (key, title, glyph) = AppIdentity(screen);
+            _apps[key] = screen;
+            _desktop!.Call("open_app", key, title, glyph, screen);
+            RefreshDesktop();
+            return;
+        }
         _screen?.QueueFree();
         _desktop = null;
+        _apps.Clear();
         _screen = screen;
         _layer.AddChild(screen);
         screen.SetAnchorsAndOffsetsPreset(LayoutPreset.FullRect);
@@ -83,29 +102,78 @@ public partial class StationApp : Control
         }
     }
 
+    /// <summary>Window key, title and icon of a station screen opened on the desktop.</summary>
+    private static (string Key, string Title, string Glyph) AppIdentity(Control screen) => screen switch
+    {
+        Workstation w => ("mission", $"Poste d'analyse · {w.Code}", "Terminal"),
+        HubScreen => ("ops", "Missions", "Missions"),
+        ReplayScreen => ("ops", "Miroir", "Enquête"),
+        RulesScreen => ("ops", "Règles de détection", "Alertes"),
+        BoardScreen => ("ops", "Tableau d'enquête", "Enquête"),
+        LabScreen => ("ops", "Labo libre", "Terminal"),
+        NightWatchScreen => ("ops", "Garde de nuit", "Alertes"),
+        HuntScreen => ("ops", "Chasse", "Enquête"),
+        CardScreen => ("ops", "Carte d'opérateur", "Fichiers"),
+        _ => ("ops", "Centre d'opérations", "Missions"),
+    };
+
+    /// <summary>Back to the desktop: closes the focused application window, or builds the desktop when it is not on screen.</summary>
     public void ShowDesktop()
+    {
+        if (DesktopAlive)
+        {
+            _desktop!.Call("close_focused_app");
+            RefreshDesktop();
+            return;
+        }
+        CreateDesktop();
+    }
+
+    private Godot.Collections.Dictionary DesktopState()
+    {
+        var (_, blueprint) = DesktopMission();
+        return new Godot.Collections.Dictionary
+        {
+            ["done"] = Profile.Active is null && NextMission() is null,
+            ["unlocked"] = Profile.Completed("OP-01"),
+            ["active"] = Profile.Active is not null,
+            ["objective"] = NextStep(),
+            ["mission"] = new Godot.Collections.Dictionary
+            {
+                ["code"] = blueprint.Code, ["title"] = blueprint.Title, ["client"] = blueprint.Client,
+                ["site"] = Site(blueprint), ["severity"] = blueprint.Alert.Severity, ["alert"] = blueprint.Alert.Title,
+            },
+        };
+    }
+
+    /// <summary>The desktop follows the profile after a mission, a pause or a setting.</summary>
+    internal void RefreshDesktop()
+    {
+        if (DesktopAlive) _desktop!.Call("refresh", DesktopState());
+    }
+
+    private void CreateDesktop()
     {
         var desktop = GD.Load<PackedScene>("res://Station/Desktop/Desktop.tscn").Instantiate<Control>();
         desktop.Set("session", _desktopSession);
-        var (_, blueprint) = DesktopMission();
-        desktop.Set("done", Profile.Active is null && NextMission() is null);
-        desktop.Set("unlocked", Profile.Completed("OP-01"));
-        desktop.Set("mission", new Godot.Collections.Dictionary
-        {
-            ["code"] = blueprint.Code, ["title"] = blueprint.Title, ["client"] = blueprint.Client,
-            ["site"] = Site(blueprint), ["severity"] = blueprint.Alert.Severity, ["alert"] = blueprint.Alert.Title,
-        });
-        desktop.Set("active", Profile.Active is not null);
+        foreach (var (k, v) in DesktopState()) desktop.Set(k.AsString(), v);
         desktop.Set("level", Profile.Guidance.Label());
         desktop.Set("muted", Profile.Settings.Muted);
         desktop.Set("px", Profile.Settings.FontSize);
-        desktop.Set("objective", NextStep());
         desktop.Set("calm", Profile.Settings.ReducedMotion);
         desktop.Connect("requested", Callable.From<string>(route =>
         {
             if (_screen != desktop || _overlay is not null) return;
             switch (route)
             {
+                case "continue" when Profile.Active is not null && _desktop!.Call("has_app", "mission").AsBool():
+                    _desktop.Call("_raise", "mission");
+                    break;
+                case "closed:mission" or "closed:ops":
+                    // A closed mission window is a pause: the checkpoint is saved, the desktop shows where things stand.
+                    if (_apps.Remove(route[7..], out var closed) && closed is Workstation ws && IsInstanceValid(ws)) ws.Pause();
+                    RefreshDesktop();
+                    break;
                 case "continue":
                     if (Profile.Active is not null) ResumeMission();
                     else if (NextMission() is { } next) StartMission(next, Profile.Guidance);
@@ -250,7 +318,7 @@ public partial class StationApp : Control
     {
         Profile.Settings.FontSize = Math.Clamp(Profile.Settings.FontSize + delta, 14, 24);
         ApplyTheme();
-        if (_desktop is not null) ShowDesktop();
+        if (DesktopAlive && _apps.Count == 0) CreateDesktop();
         Save();
         Toast($"Taille du texte : {Profile.Settings.FontSize}");
     }
@@ -261,7 +329,7 @@ public partial class StationApp : Control
         Theme = StationTheme.Build();
         _backdrop.Animated = !Profile.Settings.ReducedMotion;
         _backdrop.QueueRedraw();
-        if (_screen is IRefreshable refreshable) refreshable.Rebuild();
+        if (Current is IRefreshable refreshable) refreshable.Rebuild();
     }
 
     // ---------- persistence ----------
@@ -344,6 +412,13 @@ public partial class StationApp : Control
         else if (scene.StartsWith("boot")) Show(new BootScreen(this));
         else if (scene.StartsWith("replay")) Show(new ReplayScreen(this, run.Blueprint, ShowHub, scene.Length > 6 ? scene[6] - '0' : 0));
         else if (scene == "desktop") ShowDesktop();
+        else if (scene is "desktop-mission" or "desktop-ops")
+        {
+            ShowDesktop();
+            await ToSignal(GetTree(), SceneTree.SignalName.ProcessFrame);
+            if (scene == "desktop-ops") ShowHub();
+            else StartMission(definition, Profile.Guidance, 20261219);
+        }
         else if (scene.StartsWith("hub")) ShowHub();
         else if (scene is "rules") Show(new RulesScreen(this, ShowHub));
         else if (scene is "board") Show(new BoardScreen(this, ShowHub));
@@ -425,13 +500,15 @@ public partial class StationApp : Control
         if (_desktop?.FindChild("OpenAlert", true, false) is Button openAlert && openAlert.IsVisibleInTree())
         {
             openAlert.EmitSignal(BaseButton.SignalName.Pressed);
-            if (_screen is not Workstation || Profile.Active is null) failures.Add("desktop alert did not open OP-01");
+            if (Current is not Workstation || Profile.Active is null) failures.Add("desktop alert did not open OP-01");
             ShowDesktop();
             await ToSignal(GetTree(), SceneTree.SignalName.ProcessFrame);
             if (_desktop?.FindChild("Notification", true, false) is not Control { Visible: false })
                 failures.Add("duplicate desktop alert on resume");
             _desktop?.Call("_continue");
-            if (_screen is not Workstation) failures.Add("desktop did not resume the saved mission");
+            if (Current is not Workstation) failures.Add("desktop did not resume the saved mission");
+            ShowDesktop();
+            if (Current is Workstation || _desktop?.Call("has_app", "mission").AsBool() != false) failures.Add("closing the mission window kept it open");
             Profile.Active = null;
         }
         else failures.Add("missing desktop alert");
