@@ -194,6 +194,7 @@ public partial class StationApp : Control
         var run = new MissionRun(NightShiftMission.Instance, 20261219, Profile.Guidance);
         var f = run.Blueprint.Scenario.Facts;
         if (scene.StartsWith("boot")) Show(new BootScreen(this));
+        else if (scene.StartsWith("replay")) Show(new ReplayScreen(this, run.Blueprint, ShowHub, scene.Length > 6 ? scene[6] - '0' : 0));
         else if (scene.StartsWith("hub")) ShowHub();
         else
         {

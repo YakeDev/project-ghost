@@ -210,14 +210,27 @@ public static partial class HubExtensions
         if (profile.Completed("OP-01"))
             yield return ("MIRA", "Kivu Systems a appliqué tes recommandations. Ils redemandent GHOST pour la suite : beau premier dossier.");
         if (profile.Completed("OP-01"))
-            yield return ("ECHO", "Le Miroir est ouvert. Rejoue la nuit de kivu-gw du côté de l'attaquant, sous contrat d'audit.");
+            yield return ("ECHO", "Le Miroir est ouvert : revois la nuit de kivu-gw pas à pas, avec chaque trace qu'elle a laissée.");
         yield return ("ECHO", "Bienvenue, opérateur. Ta première alerte t'attend dans « Continuer ». Observe tout. Ne suppose rien.");
         yield return ("SAM", "Astuce : Tab complète les commandes et les chemins, flèche haut rappelle la commande précédente.");
     }
 
     public static IEnumerable<Control> Cards(StationApp app)
     {
-        yield break;
+        var done = MissionCatalog.All.Where(d => app.Profile.Completed(d.Id)).ToArray();
+        if (done.Length > 0)
+        {
+            var (panel, body) = Section("06", "Miroir", StationTheme.Null);
+            body.AddChild(Text("Reconstitutions fictives des incidents que tu as traités : chaque étape, ses traces, comment la repérer.", Body, Ink));
+            foreach (var d in done)
+            {
+                var definition = d;
+                var seed = app.Profile.Missions[d.Id].LastSeed;
+                body.AddChild(Button($"{d.Code} · {d.Title}", ButtonKind.Secondary, () =>
+                    app.Show(new ReplayScreen(app, definition.Build(seed == 0 ? 1 : seed), app.ShowHub))));
+            }
+            yield return panel;
+        }
     }
 
     public static IEnumerable<Control> LabTools(StationApp app, MissionRun run)

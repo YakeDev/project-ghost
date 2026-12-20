@@ -101,6 +101,19 @@ public enum SkillLevel { Inconnue, Decouverte, Pratiquee, Maitrisee }
 
 public sealed record SkillDefinition(string Id, string Name, string Tactic, MissionSide Side);
 
+/// <summary>
+/// One step of an incident reconstruction (the Miroir): what happened, the traces it left in the logs,
+/// the ATT&amp;CK technique, and how a defender spots it. Fictional, built from the mission's generated logs.
+/// </summary>
+public sealed record ReplayStep(
+    string Time,
+    string Title,
+    string Narrative,
+    string Technique,
+    IReadOnlyList<string> Traces,
+    string Detection,
+    TimelineActor Actor);
+
 /// <summary>A phase of the attacker's progress, reached after <see cref="AtSecond"/> seconds of mission time.</summary>
 public sealed record KillChainPhase(string Id, string Label, int AtSecond, string Damage);
 
@@ -135,6 +148,9 @@ public sealed record MissionBlueprint(
 
     /// <summary>Attack side: noise added per verb; the opposing SOC closes access at 100.</summary>
     public IReadOnlyDictionary<string, int> Noise { get; init; } = new Dictionary<string, int>(StringComparer.Ordinal);
+
+    /// <summary>The incident reconstructed step by step for the Miroir (empty: no reconstruction).</summary>
+    public IReadOnlyList<ReplayStep> Reconstruction { get; init; } = Array.Empty<ReplayStep>();
 
     /// <summary>Hidden detail a careful operator can pin to the investigation board (NULL's signature).</summary>
     public string? Anomaly { get; init; }

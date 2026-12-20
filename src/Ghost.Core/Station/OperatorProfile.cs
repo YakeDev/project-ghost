@@ -16,6 +16,8 @@ public sealed class MissionRecord
     public int Completions { get; set; }
     public int BestScore { get; set; }
     public string BestGrade { get; set; } = "";
+    /// <summary>Seed of the last finished run, to reconstruct that exact night in the Miroir (0: none).</summary>
+    public ulong LastSeed { get; set; }
 }
 
 public sealed class StationSettings
@@ -66,6 +68,7 @@ public sealed class OperatorProfile
     {
         var record = Missions.TryGetValue(blueprint.Id, out var existing) ? existing : Missions[blueprint.Id] = new MissionRecord();
         record.Runs++;
+        record.LastSeed = outcome.Seed;
         var success = outcome.Grade != "ÉCHEC";
         if (success) record.Completions++;
         if (outcome.Total > record.BestScore) { record.BestScore = outcome.Total; record.BestGrade = outcome.Grade; }
