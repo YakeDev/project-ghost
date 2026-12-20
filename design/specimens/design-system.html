@@ -1,0 +1,33 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>GHOST — Design System specimen</title>
+<style>
+:root{color-scheme:dark;--bg:#101318;--surface:#171C24;--raised:#202733;--border:#35404D;--control:#718194;--text:#E8EDF2;--muted:#AAB6C5;--accent:#79D4DF;--ok:#82D6A2;--warn:#F5C879;--error:#FF9B9B}
+*{box-sizing:border-box}body{margin:0;background:var(--bg);color:var(--text);font:16px/1.5 Inter,"Segoe UI",system-ui,sans-serif}main{max-width:1120px;margin:auto;padding:32px}header{border-bottom:1px solid var(--border);padding-bottom:24px}h1,h2,h3,p{margin:0}h1{font-size:32px;letter-spacing:.16em}h2{font-size:24px;margin-bottom:16px}h3{font-size:16px;margin-bottom:8px}small,.muted{color:var(--muted)}.eyebrow{color:var(--accent);font-size:12px;letter-spacing:.12em}section{margin:32px 0}.grid{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:16px}.panel{padding:20px;background:var(--surface);border:1px solid var(--border);border-radius:8px;min-width:0}.row{display:flex;align-items:center;gap:12px;flex-wrap:wrap}.swatch{height:64px;border-radius:4px;border:1px solid var(--control);margin-bottom:8px}.mono,pre,code{font-family:"JetBrains Mono","IBM Plex Mono","Cascadia Mono",Consolas,monospace;font-variant-ligatures:none}button,input,select{font:inherit;min-height:48px;color:var(--text);background:var(--raised);border:1px solid var(--control);border-radius:4px;padding:8px 12px}button{cursor:pointer}button.primary{background:var(--accent);color:var(--bg);border-color:var(--accent);font-weight:600}button:disabled{opacity:.55;cursor:not-allowed}button:focus-visible,input:focus-visible,select:focus-visible{outline:2px solid var(--accent);outline-offset:3px}label{display:block;margin-bottom:8px}input{width:100%}pre{white-space:pre-wrap;overflow-wrap:anywhere;margin:0;font-size:16px;line-height:1.45}.terminal{background:#0B111A;color:#E8EDF2;padding:20px;border:1px solid var(--border);border-radius:8px;margin-top:16px}.terminal .prompt{color:#79D4DF}.terminal[data-theme=classic]{background:#080D09;color:#A9E6AC}.terminal[data-theme=classic] .prompt{color:#6BDC83}.terminal[data-theme=elite]{background:#15191F;color:#DCE3EA}.terminal[data-theme=elite] .prompt{color:#9AC7EE}.status{display:block;margin:8px 0}.success{color:var(--ok)}.warning{color:var(--warn)}.error{color:var(--error)}footer{color:var(--muted);border-top:1px solid var(--border);padding-top:16px;font-size:14px}@media(max-width:767px){main{padding:16px}.grid{grid-template-columns:1fr}.panel{padding:16px}h1{font-size:24px}.terminal{padding:12px}}@media(prefers-reduced-motion:reduce){*{scroll-behavior:auto!important;animation:none!important;transition:none!important}}
+</style>
+</head>
+<body><main>
+<header><div class="eyebrow">PROJECT GHOST / GENESIS 2026</div><h1>GHOST</h1><p class="muted">Cyber Operations Simulator · Quiet Intelligence</p><p class="success">● DESIGN SPECIMEN / SIMULATION ONLY</p></header>
+<section><h2>01 / Color foundations</h2><div class="grid">
+<div class="panel"><div class="swatch" style="background:#101318"></div><h3>Graphite</h3><code>#101318</code></div><div class="panel"><div class="swatch" style="background:#171C24"></div><h3>Surface</h3><code>#171C24</code></div><div class="panel"><div class="swatch" style="background:#202733"></div><h3>Raised</h3><code>#202733</code></div><div class="panel"><div class="swatch" style="background:#79D4DF"></div><h3>Accent</h3><code>#79D4DF</code></div><div class="panel"><div class="swatch" style="background:#E8EDF2"></div><h3>Text</h3><code>#E8EDF2</code></div><div class="panel"><div class="swatch" style="background:#AAB6C5"></div><h3>Muted</h3><code>#AAB6C5</code></div>
+</div></section>
+<section><h2>02 / Typography</h2><div class="panel"><div class="eyebrow">OPERATION BRIEF</div><h2>First Contact</h2><p>Observe. Understand. Act.</p><p class="muted">Supporting information · 14–16 logical units</p><p class="mono">0 O 1 l I | /home/operator</p></div></section>
+<section><h2>03 / Controls and states</h2><div class="grid"><div class="panel"><h3>Buttons</h3><div class="row"><button class="primary" type="button" id="action">Preview action</button><button disabled type="button">Unavailable</button></div><p id="feedback" role="status" class="muted">Specimen only.</p></div><div class="panel"><h3>Field</h3><label for="note">Observation</label><input id="note" placeholder="Synthetic note" maxlength="80"><small>Local preview; not persisted.</small></div><div class="panel"><h3>System states</h3><span class="status success">✓ Confirmed</span><span class="status warning">! Attention required</span><span class="status error">× Action rejected</span></div></div></section>
+<section><h2>04 / Terminal themes</h2><label for="theme">Appearance</label><select id="theme"><option value="ghost">Ghost Terminal</option><option value="classic">Classic Hacker</option><option value="elite">Elite Cyber Ops</option></select><div class="terminal" id="terminal" data-theme="ghost"><pre>GHOST // VIRTUAL SESSION
+OFFLINE / SIMULATION
+
+<span class="prompt">operator@ghost:~$</span> pwd
+/home/operator
+
+<span class="prompt">operator@ghost:~$</span> ls
+brief.txt
+notes.txt
+
+<span class="prompt">operator@ghost:~$ ▌</span></pre></div><p class="muted">Static output sample. Theme selector changes appearance only. Installed monospace fonts are used; no embedded font files.</p></section>
+<footer>Design System v0.1 · HTML specimen only · No network, runtime terminal, storage or gameplay. Review at desktop, tablet and phone sizes before approval.</footer>
+</main><script>
+document.getElementById("theme").addEventListener("change",e=>document.getElementById("terminal").dataset.theme=e.target.value);
+document.getElementById("action").addEventListener("click",()=>document.getElementById("feedback").textContent="Preview action selected. No game state changed.");
+</script></body></html>
