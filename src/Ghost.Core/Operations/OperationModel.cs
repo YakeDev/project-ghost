@@ -18,7 +18,14 @@ public sealed record OperationScenario(
     string Briefing,
     IReadOnlyList<string> Techniques,
     IReadOnlyList<OperationFile> Files,
-    IReadOnlyList<OperationObjective> Objectives);
+    IReadOnlyList<OperationObjective> Objectives)
+{
+    /// <summary>For each objective, the evidence line that proves its answer (shown once the answer is confirmed).</summary>
+    public IReadOnlyDictionary<string, string> Proofs { get; init; } = new Dictionary<string, string>(StringComparer.Ordinal);
+
+    /// <summary>Generated facts the mission layer needs (containment targets, timeline). Never shown to a mentor.</summary>
+    public IReadOnlyDictionary<string, string> Facts { get; init; } = new Dictionary<string, string>(StringComparer.Ordinal);
+}
 
 public enum OperationMode { Guided, Expert }
 

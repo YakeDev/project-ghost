@@ -20,9 +20,9 @@ public static class ShellParser
     {
         line = new CommandLine(Array.Empty<IReadOnlyList<string>>());
         error = "";
-        if (string.IsNullOrWhiteSpace(input)) return Fail("Enter a command.", out error);
+        if (string.IsNullOrWhiteSpace(input)) return Fail("Saisis une commande.", out error);
         if (input.Length > MaxInputLength || input.Any(char.IsControl))
-            return Fail("Invalid or oversized input.", out error);
+            return Fail("Saisie invalide ou trop longue.", out error);
 
         var stages = new List<IReadOnlyList<string>>();
         var words = new List<string>();
@@ -44,25 +44,25 @@ public static class ShellParser
                 if (inWord) { words.Add(word.ToString()); word.Clear(); inWord = false; }
                 if (c == '|')
                 {
-                    if (words.Count == 0) return Fail("Empty pipeline stage.", out error);
+                    if (words.Count == 0) return Fail("Étape vide dans le pipeline.", out error);
                     stages.Add(words.ToArray());
                     words.Clear();
                 }
                 continue;
             }
             if (RefusedOperators.Contains(c))
-                return Fail($"Shell operator '{c}' is not supported in the simulation. Only | is available.", out error);
+                return Fail($"L'opérateur '{c}' n'existe pas dans la simulation. Seul | est disponible.", out error);
             word.Append(c);
             inWord = true;
         }
-        if (quote is not null) return Fail("Unclosed quote.", out error);
+        if (quote is not null) return Fail("Guillemet non fermé.", out error);
         if (inWord) words.Add(word.ToString());
-        if (words.Count == 0) return Fail(stages.Count == 0 ? "Enter a command." : "Empty pipeline stage.", out error);
+        if (words.Count == 0) return Fail(stages.Count == 0 ? "Saisis une commande." : "Étape vide dans le pipeline.", out error);
         stages.Add(words.ToArray());
 
-        if (stages.Count > MaxStages) return Fail($"A pipeline is limited to {MaxStages} commands.", out error);
+        if (stages.Count > MaxStages) return Fail($"Un pipeline est limité à {MaxStages} commandes.", out error);
         if (stages.Any(s => s.Count > MaxArguments + 1))
-            return Fail($"A command is limited to {MaxArguments} arguments.", out error);
+            return Fail($"Une commande est limitée à {MaxArguments} arguments.", out error);
         line = new CommandLine(stages);
         return true;
     }
