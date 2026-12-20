@@ -25,18 +25,27 @@ public sealed class HomeStation
     public string Host { get; }
     public string Home => "/home/" + User;
     public IReadOnlyList<JournalLine> Journal { get; }
-    public IReadOnlyList<StationProcess> Processes { get; }
+    private readonly List<StationProcess> _processes;
+    private readonly NullFinale? _finale;
+
+    /// <summary>Processes running now (the intruder's disappears once stopped).</summary>
+    public IReadOnlyList<StationProcess> Processes =>
+        _finale is { Active: true, Stopped: false } || _finale is null ? _processes : _processes.Where(p => p.Pid != NullFinale.Pid).ToArray();
 
     /// <summary>Raised when a command asks the station to open an application (mission, missions, mail…).</summary>
     public event Action<string>? Route;
 
-    public HomeStation(string callsign, IReadOnlyCollection<string> completedMissions, DateTime bootedAt)
+    public HomeStation(string callsign, IReadOnlyCollection<string> completedMissions, DateTime bootedAt, NullFinale? finale = null)
     {
+        _finale = finale;
+        var intrusion = finale is { Active: true } or { Done: true };
         var clean = OperatorCard.CleanCallsign(callsign).ToLowerInvariant().Replace('_', '-');
         User = clean.Length >= 2 ? clean : "operateur";
         Host = "poste-" + User;
-        Journal = BuildJournal(completedMissions);
-        Processes = BuildProcesses();
+        Journal = BuildJournal(completedMissions, intrusion);
+        _processes = BuildProcesses();
+        if (intrusion && finale is { Stopped: false })
+            _processes.Insert(_processes.Count - 1, new(NullFinale.Pid, "siem", 7.9, 1.2, "S", NullFinale.Binary));
         var identity = new VirtualIdentity(User, "analysts");
         var nodes = new List<VirtualNode>();
         void Dir(string path, string owner = "root", int mode = 493) => nodes.Add(new(path, true, owner, owner == "root" ? "root" : "analysts", mode));
@@ -56,6 +65,13 @@ public sealed class HomeStation
         File(Home + "/Documents/fiches/03-ecrire-une-regle.md", Rule, User);
         File(Home + "/Documents/fiches/04-rapport-incident.md", Report, User);
         File(Home + "/.releve/note-precedente.txt", Previous, User, 384);
+        if (intrusion)
+        {
+            foreach (var d in new[] { "/etc/systemd", "/etc/systemd/system", "/opt/ghost/plugins", "/opt/ghost/plugins/.cache" }) Dir(d);
+            if (finale is { Quarantined: false }) File(NullFinale.Persistence, NullFinale.Service);
+            File(NullFinale.Binary, "ELF 64 bits · non signé · chaîne trouvée : 0x4E554C4C\n", "root", 448);
+            File("/etc/systemd/system/ghost-siem.service", "[Unit]\nDescription=Agent SIEM GHOST\n\n[Service]\nExecStart=/usr/bin/ghost-siem --agent\nRestart=always\nUser=siem\n");
+        }
         _fileSystem = new WorldShellFileSystem(new VirtualFileSystem(nodes), identity, Home);
         _shell = new CommandShell(_fileSystem, FileCommands.All.Concat(TextCommands.All).Concat(Commands()));
         BootedAt = bootedAt;
@@ -103,6 +119,14 @@ public sealed class HomeStation
         yield return new DelegateCommand("ps", "ps [aux]", Ps);
         yield return new DelegateCommand("top", "top  (instantané des processus)", _ => ShellResult.Ok(Top()));
         yield return new DelegateCommand("kill", "kill <pid>", Kill);
+        if (_finale is not null)
+        {
+            yield return new DelegateCommand("enquete", "enquete  (état de l'incident sur ton poste)", _ =>
+                _finale.Active || _finale.Done ? ShellResult.Ok(_finale.Status()) : ShellResult.Ok("Aucun incident ouvert sur ce poste."));
+            yield return new DelegateCommand("signaler", "signaler <n°> <réponse>", i => _finale.Report(i.Arguments));
+            yield return new DelegateCommand("indice", "indice <n°>", i => _finale.Hint(i.Arguments));
+            yield return new DelegateCommand("quarantaine", "quarantaine <chemin>", i => _finale.Quarantine(i.Arguments));
+        }
         yield return new DelegateCommand("ghostfetch", "ghostfetch  (résumé du poste)", _ => ShellResult.Ok(Fetch()));
         yield return new DelegateCommand("neofetch", "neofetch  (résumé du poste)", _ => ShellResult.Ok(Fetch()));
         foreach (var (name, route, what) in new[]
@@ -211,6 +235,7 @@ public sealed class HomeStation
         var args = invocation.Arguments.Where(a => !a.StartsWith('-')).ToArray();
         if (args.Length != 1 || !int.TryParse(args[0], NumberStyles.None, CultureInfo.InvariantCulture, out var pid))
             return ShellResult.Fail(ShellStatus.InvalidArguments, "usage: kill <pid>");
+        if (_finale?.Kill(pid) is { } stopped) return stopped;
         var process = Processes.FirstOrDefault(p => p.Pid == pid);
         if (process is null) return ShellResult.Fail(ShellStatus.NotFound, $"kill : ({pid}) - processus inexistant");
         if (process.Hidden)
@@ -242,7 +267,7 @@ public sealed class HomeStation
         return $"{months[at.Month - 1]} {at.Day:00} {at:HH:mm:ss} {Host} {line.Unit}[{line.Pid}]: {line.Message}";
     }
 
-    private static List<JournalLine> BuildJournal(IReadOnlyCollection<string> completed)
+    private static List<JournalLine> BuildJournal(IReadOnlyCollection<string> completed, bool intrusion = false)
     {
         var t = new TimeSpan(0, 58, 2);
         TimeSpan Step(int seconds) => t = t.Add(TimeSpan.FromSeconds(seconds));
@@ -266,6 +291,7 @@ public sealed class HomeStation
         };
         foreach (var id in completed.OrderBy(x => x, StringComparer.Ordinal))
             lines.Add(new(Step(600), "ghost-siem", 812, "info", $"Dossier {id} clos et archivé par l'opérateur."));
+        if (intrusion) lines.AddRange(NullFinale.Journal(Step));
         return lines;
     }
 

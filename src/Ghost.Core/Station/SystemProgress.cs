@@ -60,6 +60,7 @@ public static class SystemProgress
         new("chasseur", "Chasseur", "Terminer une Chasse.", false, p => p.HuntBest > 0),
         new("certifie", "Certifié", "Obtenir une certification.", false, p => p.Certificates.Count > 0),
         new("vigie", "Vigie", "Clore tous les dossiers.", false, p => MissionCatalog.All.All(d => p.Completed(d.Id))),
+        new("derniere-garde", "Dernière garde", "Défendre ton propre poste contre NULL.", false, p => p.FinaleStage == 2),
         new("releve", "Archéologue", "Lire la note de relève laissée sur ton poste.", true, p => p.Discoveries.Contains("releve")),
         new("signature", "4E 55 4C 4C", "Trouver la signature dans le journal de ton propre poste.", true, p => p.Discoveries.Contains("signature")),
         new("fantome", "Il y a un fantôme", "Débusquer le processus qui ne devrait pas exister.", true, p => p.Discoveries.Contains("zombie")),
