@@ -64,6 +64,20 @@ Les titres, personnages, scores et durées sont des hypothèses de conception. L
 | GEN-05 Silent Signal | Relier les preuves précédentes pour diagnostiquer un incident fictif et recommander le rétablissement d'un service simulé | Cause étayée, plan cohérent, rapport complet |
 Chaque mission contient briefing, état initial, ressources accessibles, objectifs vérifiables, indices progressifs, événements, conditions de fin, débriefing et cas de tests. Prévoir au moins deux parcours d'investigation lorsque le scénario le permet, sans exiger une séquence de commandes unique.
 
+## 5 bis. Campagne en vigueur (révision du 20 décembre 2026)
+Les huit opérations suivantes remplacent les cinq missions GEN-01 à GEN-05 comme campagne jouable. Chacune se déroule chez un client fictif, sur des journaux générés à partir d'une graine; les réponses se prouvent avec le terminal (`submit <id> <réponse>`), et un détail anormal caché dans chaque dossier alimente le mystère de NULL (tableau d'enquête).
+| ID / titre | Client fictif | Pratique visée |
+|---|---|---|
+| OP-01 Night Shift | Kivu Systems | Force brute SSH sur `kivu-gw` : lire `auth.log`, trouver l'adresse, le compte compromis, la première connexion réussie |
+| OP-02 Hameçon | Lumen Santé | En-têtes d'e-mail, domaine sosie, mesure d'une campagne, clic (GET) contre mot de passe envoyé (POST) |
+| OP-03 Vitrine | Baobab Market | Journal Apache : balayage, rafale de 404, agent d'outil, réponse 200 qui compte |
+| OP-04 Pont | Ndovu Logistique | Connexion VPN anormale (pays, heure, sans MFA), suivi d'une session jusqu'au serveur de fichiers |
+| OP-05 Racine | Kasai Énergie | Arbre de processus (EDR), shell root et règle sudo trop large, compte créé pour revenir |
+| OP-06 Domaine | Tanganyika Port | Événements Windows (4624, 4672, 7045, 4769), NTLM dans un domaine Kerberos, propagation |
+| OP-07 Fuite | Mwangaza Média | Journal de proxy : gros envois légitimes contre exfiltration par morceaux, impact humain |
+| OP-08 Examen | Kivu Systems | Relier hameçonnage, VPN, propagation et fuite sur quatre journaux, sans tutoriel |
+S'y ajoutent des choix moraux et leurs conséquences à chaque opération, la Garde de nuit et la Chasse (modes défensifs sans fin), des règles de détection de type Sigma, un laboratoire libre qui rejoue les dossiers clos, et des certifications internes. Détail : docs/refonte (R3 à R5e).
+
 ## 6. Progression, difficulté et évaluation
 Trois modes : Guided (indices facultatifs explicites), Standard (indices sur demande), Expert (aucun indice disponible pendant la mission; débriefing après soumission). Même état et critères techniques pour les trois. Le mode Expert ne modifie pas les règles de sécurité. Aucune pénalité de temps ni classement en ligne.
 Barème provisoire par mission : objectifs 50, qualité des preuves 30, rapport 20. Seuil de réussite 70/100 ET tous objectifs obligatoires satisfaits. Une tentative hors périmètre est refusée et journalisée sans modifier ressources ni score; une fuite effective d'isolation bloque la livraison, indépendamment des points. Une soumission insuffisante conserve la mission active, ne donne ni XP ni déblocage et permet une nouvelle tentative ou un reset; un débriefing formatif ne révèle pas les réponses obligatoires encore manquantes. Éviter le double comptage, fournir la justification du score. XP = score validé au premier succès; rejouer améliore le meilleur score sans farm d'XP. Rang Recruit au départ, Analyst après la campagne; spécialisations ultérieures. Les erreurs ordinaires permettent une reprise, sans sanction irréversible; les entrées hors périmètre sont refusées et journalisées dans la simulation.
