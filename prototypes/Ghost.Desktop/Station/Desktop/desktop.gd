@@ -3,6 +3,8 @@ extends Control
 signal requested(route: String)
 const S = preload("res://Station/Desktop/style.gd")
 const DeskWindow = preload("res://Station/Desktop/desk_window.gd")
+const Monitor = preload("res://Station/Desktop/monitor.gd")
+const BANNER = 54
 const SHORTCUTS = ["Missions","Terminal","Fichiers","Messagerie","Alertes","Enquête"]
 var session: Dictionary = {}
 var done := false
@@ -10,6 +12,14 @@ var active := false
 var muted := false
 var level := "Recrue"
 var px := 16
+## Next step written by the station from the profile; empty falls back to a generic hint.
+var objective := ""
+## Reduced motion: indicators update slowly and nothing pulses.
+var calm := false
+var monitor: VBoxContainer
+var banner: PanelContainer
+var banner_text: Label
+var banner_action: Button
 var desk: Control
 var tasks: HBoxContainer
 var menu: PanelContainer
@@ -39,9 +49,13 @@ func _ready() -> void:
 	add_child(desk)
 	desk.set_anchors_and_offsets_preset(PRESET_FULL_RECT)
 	desk.offset_top = 40
+	desk.offset_bottom = -BANNER
 	desk.clip_contents = true
+	_scrim()
+	_monitor()
 	_shortcuts()
 	_panel()
+	_banner()
 	_build_notification()
 	_menu()
 	desk.resized.connect(_fit)
@@ -140,6 +154,15 @@ func _shortcuts() -> void:
 		b.add_theme_constant_override("v_separation",4)
 		b.add_theme_color_override("font_shadow_color",Color.BLACK)
 		b.add_theme_constant_override("shadow_offset_y",2)
+		b.add_theme_color_override("font_outline_color",Color("#05080fe6"))
+		b.add_theme_constant_override("outline_size",5)
+		b.add_theme_font_override("font",S.BOLD)
+		# A dark plate behind every icon keeps its label readable on any part of the wallpaper.
+		for state in [["normal",Color("#080d19b8"),Color("#58667d55")],["hover",Color("#1a2740e6"),S.MINT],["pressed",Color("#1a2740e6"),S.AMBER]]:
+			var plate := S.box(state[1],state[2],6,8)
+			plate.content_margin_top = 3
+			plate.content_margin_bottom = 3
+			b.add_theme_stylebox_override(state[0],plate)
 		b.custom_minimum_size = Vector2(104,75)
 		shortcuts.add_child(b)
 
@@ -179,6 +202,100 @@ func _launch(key: String) -> void:
 func _toggle_menu() -> void:
 	menu.visible = not menu.visible
 	if menu.visible: menu.get_child(0).get_child(0).grab_focus()
+
+## Darkens the wallpaper: a light veil everywhere, stronger behind the icons on the left and behind the banner.
+func _scrim() -> void:
+	var veil := ColorRect.new()
+	veil.name = "Veil"
+	veil.color = Color("#04070e59")
+	veil.mouse_filter = MOUSE_FILTER_IGNORE
+	add_child(veil)
+	move_child(veil,1)
+	veil.set_anchors_and_offsets_preset(PRESET_FULL_RECT)
+	for spec in [[Vector2(0,.5),Vector2(1,.5),PRESET_LEFT_WIDE,190],[Vector2(.5,1),Vector2(.5,0),PRESET_BOTTOM_WIDE,140]]:
+		var shade := TextureRect.new()
+		var gradient := Gradient.new()
+		gradient.set_color(0,Color("#04070ed0"))
+		gradient.set_color(1,Color("#04070e00"))
+		var texture := GradientTexture2D.new()
+		texture.gradient = gradient
+		texture.fill_from = spec[0]
+		texture.fill_to = spec[1]
+		shade.texture = texture
+		shade.stretch_mode = TextureRect.STRETCH_SCALE
+		shade.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+		shade.mouse_filter = MOUSE_FILTER_IGNORE
+		add_child(shade)
+		move_child(shade,2)
+		shade.set_anchors_and_offsets_preset(spec[2])
+		if spec[2] == PRESET_LEFT_WIDE: shade.offset_right = spec[3]
+		else: shade.offset_top = -spec[3]
+
+func _monitor() -> void:
+	monitor = Monitor.new()
+	monitor.name = "Moniteur"
+	monitor.calm = calm
+	monitor.pending = _pending()
+	monitor.done = done
+	monitor.custom_minimum_size.x = 270
+	monitor.mouse_filter = MOUSE_FILTER_IGNORE
+	desk.add_child(monitor)
+
+func _place_monitor(compact: bool) -> void:
+	if not is_instance_valid(monitor): return
+	monitor.compact = compact
+	monitor.visible = desk.size.x >= 1100
+	monitor.reset_size()
+	monitor.size.x = 270
+	monitor.position = Vector2(desk.size.x-monitor.size.x-16,desk.size.y-monitor.get_combined_minimum_size().y-12)
+
+## Always on top of the windows: what to do now, and a button that does it.
+func _banner() -> void:
+	banner = S.surface(0,Color("#0c1223f5"),Color.TRANSPARENT)
+	banner.name = "NextStep"
+	var frame := S.box(Color("#0c1223f5"),S.EDGE,0,0)
+	frame.border_width_left = 0
+	frame.border_width_right = 0
+	frame.border_width_bottom = 0
+	banner.add_theme_stylebox_override("panel",frame)
+	add_child(banner)
+	banner.set_anchors_and_offsets_preset(PRESET_BOTTOM_WIDE)
+	banner.offset_top = -BANNER
+	var margin := MarginContainer.new()
+	for side in ["left","right"]: margin.add_theme_constant_override("margin_"+side,16)
+	banner.add_child(margin)
+	var line := S.row(12)
+	margin.add_child(line)
+	var mark := TextureRect.new()
+	mark.texture = S.icon("target",22)
+	mark.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
+	line.add_child(mark)
+	var tag := S.text("PROCHAINE ÉTAPE",13,S.AMBER,true)
+	tag.size_flags_vertical = SIZE_SHRINK_CENTER
+	line.add_child(tag)
+	banner_text = S.text("",15,S.INK)
+	banner_text.name = "NextStepText"
+	banner_text.size_flags_horizontal = SIZE_EXPAND_FILL
+	banner_text.size_flags_vertical = SIZE_SHRINK_CENTER
+	banner_text.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
+	banner_text.clip_text = true
+	line.add_child(banner_text)
+	banner_action = S.button("",_continue,"",14,true)
+	banner_action.name = "NextStepAction"
+	banner_action.size_flags_vertical = SIZE_SHRINK_CENTER
+	line.add_child(banner_action)
+	_update_banner()
+
+func next_step() -> String:
+	if not objective.is_empty(): return objective
+	if active: return "Reprends OP-01 là où tu t’es arrêté : tes preuves t’attendent."
+	if done: return "Revois l’incident dans le Miroir, puis rejoue OP-01 en Expert."
+	return "Ouvre l’alerte de Kivu Systems, puis lis le mandat avant d’enquêter."
+
+func _update_banner() -> void:
+	banner_text.text = next_step()
+	banner_text.tooltip_text = banner_text.text
+	banner_action.text = "  Reprendre  ›  " if active else "  Missions  ›  " if done else "  Ouvrir l’alerte  ›  "
 
 func _build_notification() -> void:
 	alert = S.surface(13)
@@ -251,10 +368,13 @@ func _fit() -> void:
 	if not shortcuts.has_meta("compact") or shortcuts.get_meta("compact") != compact:
 		shortcuts.set_meta("compact",compact)
 		shortcuts.add_theme_constant_override("separation",3 if compact else 9)
+		shortcuts.position.y = 8 if compact else 18
 		for shortcut in shortcuts.get_children():
-			shortcut.icon = S.icon(str(shortcut.name),32 if compact else 39)
+			shortcut.icon = S.icon(str(shortcut.name),30 if compact else 39)
+			shortcut.custom_minimum_size.y = 64 if compact else 75
 		shortcuts.reset_size()
 	alert.position = Vector2(size.x-maxf(325,alert.size.x)-16,54)
+	_place_monitor(compact)
 	for key in windows:
 		var w = windows[key]
 		if not w.has_meta("moved") and not w.expanded:
@@ -347,7 +467,7 @@ func _input(event: InputEvent) -> void:
 		if alert.visible and alert.get_global_rect().has_point(point): return
 		for i in range(desk.get_child_count()-1,0,-1):
 			var window = desk.get_child(i)
-			if window.visible and window.get_global_rect().has_point(point):
+			if window.visible and windows.has(str(window.name)) and window.get_global_rect().has_point(point):
 				_raise(str(window.name))
 				return
 

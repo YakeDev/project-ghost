@@ -13,12 +13,14 @@ const DARK = Color("#080d19")
 const CLEAR = Color.TRANSPARENT
 const ICONS = {
 	"logo": '<path fill="#ffb44d" stroke="none" d="M2 3l10 6 10-6-2 13-8 6-8-6z"/><path fill="#101728" stroke="none" d="M5 9l6 4v3l-5-3zm14 0-6 4v3l5-3z"/>',
-	"Missions": '<g stroke="#ffb44d"><circle cx="12" cy="12" r="9"/><circle cx="12" cy="12" r="2"/><path d="M12 0v6m0 12v6M0 12h6m12 0h6"/></g>',
-	"Terminal": '<rect x="1" y="3" width="22" height="18" rx="3" fill="#121929" stroke="#9caabe"/><path d="M6 8l4 4-4 4m7 0h5"/>',
-	"Fichiers": '<path fill="#955a19" stroke="#ffcd75" d="M1 5h8l2 3h11v12H1z"/><path fill="#ed9b2e" stroke="#ffcb6b" d="M3 10h20l-2 10H1z"/>',
-	"Messagerie": '<rect x="1" y="4" width="22" height="16" rx="2" fill="#60dce2" stroke="#96f9ff"/><path stroke="#15313b" d="M2 5l10 9L22 5M2 19l7-7m6 0 7 7"/>',
-	"Alertes": '<path stroke="#ff806e" stroke-width="2.5" fill="#2b1928" d="M12 2l9 3-1 9q-2 5-8 8-6-3-8-8L3 5zM12 8v5m0 3v.1"/>',
-	"Enquête": '<g stroke="#c491ff" stroke-width="2"><circle cx="12" cy="5" r="3.5"/><circle cx="5" cy="18" r="3.5"/><circle cx="19" cy="18" r="3.5"/><path d="M10 8l-4 7m8-7 4 7M9 18h6"/></g>',
+	# Desktop apps share one line style: 1.8 stroke, one accent per app, a faint tint of that accent as fill.
+	"Missions": '<g stroke="#ffb44d" stroke-width="1.8"><circle cx="12" cy="12" r="8.5" fill="#ffb44d22"/><circle cx="12" cy="12" r="2.2"/><path d="M12 1v5m0 12v5M1 12h5m12 0h5"/></g>',
+	"Terminal": '<g stroke="#61e5dc" stroke-width="1.8"><rect x="1.5" y="3.5" width="21" height="17" rx="2.5" fill="#61e5dc22"/><path d="M6 9l3.5 3L6 15m6 0h6"/></g>',
+	"Fichiers": '<g stroke="#ffcd75" stroke-width="1.8"><path fill="#ffcd7522" d="M1.5 5.5h7l2 2.5h12v12h-21z"/><path d="M1.5 11h21"/></g>',
+	"Messagerie": '<g stroke="#61e5dc" stroke-width="1.8"><rect x="1.5" y="4.5" width="21" height="15" rx="2" fill="#61e5dc22"/><path d="M2 6l10 8 10-8"/></g>',
+	"Alertes": '<g stroke="#ff806e" stroke-width="1.8"><path fill="#ff806e22" d="M12 2l9 3-1 9q-2 5-8 8-6-3-8-8L3 5z"/><path d="M12 8v5m0 3v.1"/></g>',
+	"Enquête": '<g stroke="#c491ff" stroke-width="1.8"><circle cx="12" cy="5" r="3" fill="#c491ff22"/><circle cx="5" cy="18" r="3" fill="#c491ff22"/><circle cx="19" cy="18" r="3" fill="#c491ff22"/><path d="M10.5 7.5l-4 8m7-8 4 8M8 18h8"/></g>',
+	"target": '<g stroke="#ffb44d" stroke-width="2"><circle cx="12" cy="12" r="8"/><circle cx="12" cy="12" r="3"/></g>',
 	"mail": '<rect x="1" y="4" width="22" height="16" rx="2"/><path d="M2 5l10 9L22 5"/>',
 	"bell": '<path d="M4 17h16c-5-4 1-13-8-13S9 13 4 17zM10 20q2 3 4 0M12 2v2"/>',
 	"audio": '<path d="M2 9h4l6-5v16l-6-5H2zM16 9q3 3 0 6m3-9q6 6 0 12"/>',

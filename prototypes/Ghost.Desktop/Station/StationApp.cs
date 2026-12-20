@@ -92,6 +92,8 @@ public partial class StationApp : Control
         desktop.Set("level", Profile.Guidance.Label());
         desktop.Set("muted", Profile.Settings.Muted);
         desktop.Set("px", Profile.Settings.FontSize);
+        desktop.Set("objective", NextStep());
+        desktop.Set("calm", Profile.Settings.ReducedMotion);
         desktop.Connect("requested", Callable.From<string>(route =>
         {
             if (_screen != desktop || _overlay is not null) return;
@@ -117,6 +119,26 @@ public partial class StationApp : Control
         Show(desktop);
         _desktop = desktop;
         SetDesktopInput();
+    }
+
+    /// <summary>The sentence of the desktop banner: the current question when a mission is paused, else what to open next.</summary>
+    private string NextStep()
+    {
+        if (MissionRun.TryRestore(Profile.Active, out var run) && run is not null)
+        {
+            var next = run.Operation.Objectives().FirstOrDefault(o => !o.Solved);
+            return run.Stage switch
+            {
+                MissionStage.Alerte or MissionStage.Contrat => "Reprends OP-01 : lis le mandat et accepte le contrat.",
+                MissionStage.Enquete when next is not null => $"OP-01 · question {next.Id} : {next.Prompt}",
+                MissionStage.Action => "OP-01 : applique les mesures de confinement autorisées.",
+                MissionStage.Rapport => "OP-01 : termine et envoie ton rapport d'incident.",
+                _ => "Reprends OP-01 là où tu t'es arrêté."
+            };
+        }
+        return Profile.Completed("OP-01")
+            ? "Revois l'incident dans le Miroir, puis rejoue OP-01 en Expert pour maîtriser ses compétences."
+            : "Ouvre l'alerte de Kivu Systems, puis lis le mandat avant d'enquêter.";
     }
 
     private void SetDesktopInput()

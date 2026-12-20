@@ -44,6 +44,15 @@ func _exercise() -> void:
 		check(not mail.get_rect().intersects(shell.get_rect()),"initial windows overlap")
 		check(ui.alert.visible == (stage == "first"),"alert state")
 		check(ui.windows.size() == 2 and ui.inbox.text == "2","initial mail")
+		# The next step stays visible above every window and leads to the same route as the alert.
+		check(ui.banner.visible and ui.get_rect().encloses(ui.banner.get_rect()),"next step banner off screen")
+		check(ui.banner.get_index() > ui.desk.get_index(),"next step banner under the windows")
+		check(not ui.banner_text.text.is_empty(),"empty next step")
+		for w in ui.windows.values():
+			check(w.get_global_rect().end.y <= ui.banner.get_global_rect().position.y + 1,"window under the banner")
+		ui.banner_action.pressed.emit()
+		check(routes.pop_back() == ("missions" if ui.done else "continue"),"banner route")
+		check(ui.monitor.visible and Rect2(Vector2.ZERO,ui.desk.size).encloses(ui.monitor.get_rect()),"monitor off screen")
 		if ui.alert.visible:
 			check(ui.get_rect().encloses(ui.alert.get_rect()),"alert off screen")
 			ui.alert.get_node("Contents/OpenAlert").pressed.emit()
