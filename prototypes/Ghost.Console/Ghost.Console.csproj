@@ -6,5 +6,8 @@
     <OutputType>Exe</OutputType>
     <TreatWarningsAsErrors>true</TreatWarningsAsErrors>
   </PropertyGroup>
-  <ItemGroup><ProjectReference Include="../../src/Ghost.Core/Ghost.Core.csproj" /></ItemGroup>
+  <ItemGroup>
+    <ProjectReference Include="../../src/Ghost.Core/Ghost.Core.csproj" />
+    <ProjectReference Include="../../src/Ghost.Mentor.Claude/Ghost.Mentor.Claude.csproj" />
+  </ItemGroup>
 </Project>

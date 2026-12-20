@@ -6,6 +6,12 @@ if (args.Contains("--campaign", StringComparer.Ordinal))
     return;
 }
 
+if (args.Contains("--operation", StringComparer.Ordinal))
+{
+    Ghost.ConsolePrototype.OperationConsole.Run(args);
+    return;
+}
+
 if (args.Contains("--world", StringComparer.Ordinal))
 {
     Ghost.ConsolePrototype.WorldConsole.Run();

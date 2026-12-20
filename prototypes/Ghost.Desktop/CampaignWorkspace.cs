@@ -185,6 +185,7 @@ public partial class CampaignWorkspace : Control
             case "Notifications": Notifications(); break;
             case "Echo Mentor": MentorPage(); break;
             case "Knowledge": KnowledgePage(); break;
+            case "Operations": OperationsPage(); break;
         }
     }
 
@@ -297,6 +298,10 @@ public partial class CampaignWorkspace : Control
         start.AddChild(Text(SignalExperience.Hook(recommended.MissionId ?? _mission, _french), 26, Ink));
         if (recommended.MissionId is { } target)
             PrimaryAction(start, L("Ouvrir le dossier opérationnel →", "Open operation file →"), () => { _mission = target; ShowPage("Workspace"); });
+        var ops = Section(L("OPÉRATIONS PRATIQUES", "HANDS-ON OPERATIONS"));
+        ops.AddChild(Text(L("OP-01 Night Shift : une attaque SSH à reconstituer dans les journaux. Nouvelle à chaque partie.",
+            "OP-01 Night Shift: reconstruct an SSH attack from the logs. Different every run."), _fontSize, Ink));
+        Action(ops, L("Ouvrir les opérations", "Open operations"), () => ShowPage("Operations"));
         var profile = _campaign.Profile();
         var profileCard = Section("Operator profile / " + profile.Rank);
         profileCard.AddChild(Text($"{profile.CompletedMandates}/{profile.TotalMandates} mandates acknowledged | {profile.Experience} XP", _fontSize, Ink));
@@ -470,7 +475,9 @@ public partial class CampaignWorkspace : Control
         }
         Refresh();
         var commandRow = new HBoxContainer(); card.AddChild(commandRow);
-        var prompt = Text("operator@ghost:~$", 14, Accent); prompt.AddThemeFontOverride("font", mono); commandRow.AddChild(prompt);
+        var prompt = Text("operator@ghost:~$", 14, Accent); prompt.AddThemeFontOverride("font", mono);
+        // Autowrap inside an HBox gives the label zero width: it wrapped one letter per line and stretched the row.
+        prompt.AutowrapMode = TextServer.AutowrapMode.Off; prompt.VerticalAlignment = VerticalAlignment.Center; commandRow.AddChild(prompt);
         var input = new LineEdit { MaxLength = 256, PlaceholderText = L("Commande", "Command"), CustomMinimumSize = new Vector2(0, 40), SizeFlagsHorizontal = SizeFlags.ExpandFill };
         input.AddThemeFontOverride("font", mono); input.Text = _terminalDraft;
         input.TextChanged += value => _terminalDraft = value;
@@ -812,7 +819,7 @@ public partial class CampaignWorkspace : Control
             "Terminal" => "Terminal", "Files" => "Fichiers", "Network Atlas" => "Réseau",
             "Event Viewer" => "Événements", "Evidence Journal" => "Journal", "Report Desk" => "Rapport",
             "Debrief" => "Bilan", "Settings" => "Réglages", "Recovery" => "Sauvegarde",
-            "Notifications" => "Alertes", "Echo Mentor" => "Echo", "Knowledge" => "Acquis",
+            "Notifications" => "Alertes", "Echo Mentor" => "Echo", "Knowledge" => "Acquis", "Operations" => "Opérations",
             _ => name
         };
 

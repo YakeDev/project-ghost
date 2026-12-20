@@ -17,7 +17,8 @@ public sealed class WorkspaceNavigation
         new("Report Desk", "Report", "Operations"), new("Debrief", "Debrief", "Operations"),
         new("Settings", "Settings", "System"), new("Recovery", "Recovery", "System"),
         new("Notifications", "Alerts", "System"),
-        new("Echo Mentor", "Echo", "Learning"), new("Knowledge", "Skills", "Learning")
+        new("Echo Mentor", "Echo", "Learning"), new("Knowledge", "Skills", "Learning"),
+        new("Operations", "Ops", "Training")
     });
 
     private readonly List<string> _open = new() { "Mission Board" };

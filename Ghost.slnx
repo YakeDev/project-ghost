@@ -1,5 +1,6 @@
 <Solution>
   <Project Path="src/Ghost.Core/Ghost.Core.csproj" />
+  <Project Path="src/Ghost.Mentor.Claude/Ghost.Mentor.Claude.csproj" />
   <Project Path="prototypes/Ghost.Console/Ghost.Console.csproj" />
   <Project Path="tests/Ghost.Core.Checks/Ghost.Core.Checks.csproj" />
   <Project Path="tests/Ghost.Core.Tests/Ghost.Core.Tests.csproj" />
