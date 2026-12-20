@@ -17,6 +17,15 @@ Référence de design : la proposition validée par Yake le 20 décembre 2026 (h
 - **100 % français** pour tout le texte du jeu. Les commandes et la sortie des outils Unix restent réelles (`grep`, `Failed password`).
 - **Sauvegarde automatique** du profil et de la mission en cours (`user://ghost-operator.json`). Plus de boutons Sauvegarder / Charger.
 
+## Captures (1600×900)
+
+| | |
+|---|---|
+| ![Démarrage](captures/boot.png) | ![Hub](captures/hub.png) |
+| ![Alerte](captures/alert.png) | ![Contrat](captures/contract.png) |
+| ![Enquête en Recrue](captures/enquete-recrue.png) | ![Confinement](captures/action.png) |
+| ![Rapport](captures/report.png) | ![Débrief](captures/debrief.png) |
+
 ## OP-01 Night Shift, de l'alerte au débrief
 
 1. **Alerte** : l'alerte critique SSH-BF-01 arrive. Le graphique compte les échecs SSH de la nuit par tranche de 30 min, calculés sur le vrai journal généré.
