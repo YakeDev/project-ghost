@@ -6,4 +6,7 @@
     
     <TreatWarningsAsErrors>true</TreatWarningsAsErrors>
   </PropertyGroup>
+  <ItemGroup>
+    <EmbeddedResource Include="Localization/*.json" LogicalName="Ghost.Core.Localization.%(Filename).json" />
+  </ItemGroup>
 </Project>
