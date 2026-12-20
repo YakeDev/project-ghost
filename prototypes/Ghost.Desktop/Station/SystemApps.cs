@@ -61,7 +61,8 @@ public partial class NotepadView : PanelContainer
 /// <summary>Task manager: processes of the station with simulated load; the hidden ones need "Tous les processus".</summary>
 public partial class TaskManagerView : PanelContainer
 {
-    private readonly HomeStation _home;
+    private readonly Func<HomeStation> _machine;
+    private HomeStation _home => _machine();
     private VBoxContainer _rows = null!;
     private Label _status = null!;
     private bool _all;
@@ -69,7 +70,7 @@ public partial class TaskManagerView : PanelContainer
     private double _tick;
     private readonly Random _noise = new(7);
 
-    public TaskManagerView(HomeStation home) => _home = home;
+    public TaskManagerView(Func<HomeStation> machine) => _machine = machine;
 
     public override void _Ready()
     {

@@ -75,6 +75,9 @@ public sealed class OperatorProfile
     public Dictionary<string, string> Achievements { get; set; } = new(StringComparer.Ordinal);
     /// <summary>Things found on the operator's own machine (secret achievements).</summary>
     public List<string> Discoveries { get; set; } = new();
+    /// <summary>Last night (NullFinale): 0 not started, 1 in progress, 2 closed; and the steps done.</summary>
+    public int FinaleStage { get; set; }
+    public List<string> FinaleFound { get; set; } = new();
 
     public bool Completed(string missionId) => Missions.TryGetValue(missionId, out var m) && m.Completions > 0;
 
@@ -174,6 +177,8 @@ public sealed class OperatorProfile
         OsVersion = System.Version.TryParse(OsVersion, out var os) && os.Major is >= 4 and <= 9 ? OsVersion! : SystemProgress.BaseVersion;
         Achievements = new Dictionary<string, string>((Achievements ?? new()).Where(p => p.Key is { Length: <= 32 } && p.Value is { Length: <= 10 })
             .Take(64), StringComparer.Ordinal);
+        FinaleStage = Math.Clamp(FinaleStage, 0, 2);
+        FinaleFound = (FinaleFound ?? new()).Where(d => d is { Length: <= 16 }).Distinct().Take(8).ToList();
         Discoveries = (Discoveries ?? new()).Where(d => d is { Length: <= 32 }).Distinct().Take(32).ToList();
         Settings.Wallpaper = Settings.Wallpaper is { Length: > 0 and <= 20 } ? Settings.Wallpaper : "Nuit";
         Notes = (Notes ?? "").Length > MaxNotes ? Notes![..MaxNotes] : Notes ?? "";
