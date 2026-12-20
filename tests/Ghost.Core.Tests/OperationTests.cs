@@ -100,7 +100,9 @@ public sealed class OperationTests
     {
         var op = new OperationSession(1);
         Assert.False(op.Execute("rm /var/log/auth.log").IsSuccess);
-        Assert.False(op.Execute("cat /var/log/auth.log > /tmp/x").IsSuccess);
+        Assert.False(op.Execute("echo effacé > /var/log/auth.log").IsSuccess);
+        Assert.True(op.Execute("cat /var/log/auth.log > /tmp/x").IsSuccess);
+        Assert.Equal(op.Execute("cat /var/log/auth.log").Output, op.Execute("cat /tmp/x").Output);
         Assert.False(op.Execute("ssh 203.0.113.7").IsSuccess);
         Assert.Equal("kivu-gw", op.Execute("cat /etc/hostname").Output);
     }

@@ -781,7 +781,13 @@ public partial class Workstation : Control, IRefreshable
     {
         if (!_run.Finished) _app.Profile.Active = _run.Checkpoint();
         _app.Save();
+        _app.RefreshDesktop();
     }
+
+    public string Code => _run.Blueprint.Code;
+
+    /// <summary>The mission window was closed: keep the checkpoint so the mission resumes where it stopped.</summary>
+    public void Pause() => Save();
 
     private void Leave()
     {

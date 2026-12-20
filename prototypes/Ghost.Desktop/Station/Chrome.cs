@@ -14,8 +14,10 @@ public static class Chrome
         var row = new HBoxContainer();
         row.AddThemeConstantOverride("separation", 18);
         bar.AddChild(row);
+        // Inside a GHOST OS window the desktop already shows the brand, the clock and the settings.
+        var windowed = app.Windowed;
 
-        row.AddChild(new TextureRect
+        if (!windowed) row.AddChild(new TextureRect
         {
             Texture = GD.Load<Texture2D>("res://assets/night-shift/ghost.svg"),
             ExpandMode = TextureRect.ExpandModeEnum.IgnoreSize,
@@ -28,22 +30,24 @@ public static class Chrome
         brand.AddThemeConstantOverride("separation", 0);
         brand.AddChild(Text("GHOST", Large, Ink, Bold, false));
         brand.AddChild(Text("POSTE OPÉRATEUR", Small - 1 < 12 ? 12 : Small - 1, Faint, Bold, false));
-        row.AddChild(brand);
-        row.AddChild(Separator());
+        if (!windowed) { row.AddChild(brand); row.AddChild(Separator()); }
 
         if (middle is not null) { middle.SizeFlagsHorizontal = Control.SizeFlags.ExpandFill; row.AddChild(middle); }
         else row.AddChild(new Control { SizeFlagsHorizontal = Control.SizeFlags.ExpandFill });
 
-        row.AddChild(Separator());
         var who = new VBoxContainer();
         who.AddThemeConstantOverride("separation", 0);
         who.AddChild(Text("GRADE · " + app.Profile.Grade.ToUpperInvariant(), Small, Ink, Bold, false));
         who.AddChild(Text("Accompagnement · " + app.Profile.Guidance.Label(), Small, Muted, wrap: false));
-        row.AddChild(who);
-        var clock = new ClockLabel { Visible = Body <= 19 };
-        row.AddChild(clock);
-        if (home is not null) row.AddChild(Button(homeLabel, ButtonKind.Quiet, home));
-        row.AddChild(Button("Réglages", ButtonKind.Quiet, () => app.OpenSettings(settingsChanged)));
+        if (!windowed)
+        {
+            row.AddChild(Separator());
+            row.AddChild(who);
+            row.AddChild(new ClockLabel { Visible = Body <= 19 });
+        }
+        else who.QueueFree();
+        if (home is not null) row.AddChild(Button(windowed && homeLabel == "Bureau" ? "Fermer" : homeLabel, ButtonKind.Quiet, home));
+        if (!windowed) row.AddChild(Button("Réglages", ButtonKind.Quiet, () => app.OpenSettings(settingsChanged)));
         return bar;
     }
 

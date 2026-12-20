@@ -31,12 +31,15 @@ const ICONS = {
 	"Mira": '<path stroke="#ffb44d" d="M1 19l7-12 7 12H1m9-8 4-7 9 15h-8"/>',
 	"Sam": '<path stroke="#c491ff" d="M12 1l10 6v10l-10 6-10-6V7zM2 7l10 6 10-6m-10 6v10"/>',
 	"min": '<path d="M4 17h16"/>', "max": '<rect x="4" y="4" width="16" height="16"/>',
-	"close": '<path d="M5 5l14 14M5 19L19 5"/>'
+	"close": '<path d="M5 5l14 14M5 19L19 5"/>',
+	"Bloc-notes": '<g stroke="#ffcd75" stroke-width="1.8"><path fill="#ffcd7522" d="M5 2.5h10l4 4v15H5z"/><path d="M8 10h8M8 14h8M8 18h5"/></g>',
+	"Tâches": '<g stroke="#61e5dc" stroke-width="1.8"><rect x="2" y="3" width="20" height="18" rx="2" fill="#61e5dc22"/><path d="M5 16l4-5 3 3 5-7 2 3"/></g>',
+	"Intranet": '<g stroke="#c491ff" stroke-width="1.8"><circle cx="12" cy="12" r="9.5" fill="#c491ff22"/><path d="M2.5 12h19M12 2.5q-5 9.5 0 19m0-19q5 9.5 0 19"/></g>'
 }
 
 static func icon(key: String, px: int) -> Texture2D:
 	var image := Image.new()
-	var svg := '<svg xmlns="http://www.w3.org/2000/svg" width="%d" height="%d" viewBox="0 0 24 24" fill="none" stroke="#eaf1f7" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round">%s</svg>' % [px,px,ICONS[key]]
+	var svg := '<svg xmlns="http://www.w3.org/2000/svg" width="%d" height="%d" viewBox="0 0 24 24" fill="none" stroke="#eaf1f7" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round">%s</svg>' % [px,px,ICONS.get(key,ICONS["Fichiers"])]
 	if image.load_svg_from_string(svg) != OK: return null
 	return ImageTexture.create_from_image(image)
 

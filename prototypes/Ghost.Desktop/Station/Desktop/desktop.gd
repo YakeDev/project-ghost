@@ -6,6 +6,10 @@ const DeskWindow = preload("res://Station/Desktop/desk_window.gd")
 const Monitor = preload("res://Station/Desktop/monitor.gd")
 const BANNER = 54
 const SHORTCUTS = ["Missions","Terminal","Fichiers","Messagerie","Alertes","Enquête"]
+## System tools, in the Applications menu.
+const TOOLS = ["Bloc-notes","Tâches","Intranet"]
+## Builds the content of a tool window (key -> Control), provided by the station; null keeps the built-in one.
+var factory: Callable
 var session: Dictionary = {}
 ## No new mission waiting: every available operation is done.
 var done := false
@@ -16,6 +20,11 @@ var mission := {"code":"OP-01","title":"Night Shift","client":"Kivu Systems","si
 var active := false
 var muted := false
 var level := "Recrue"
+## Wallpaper tint of the chosen ambience, and the installed system version.
+var tint := Color.WHITE
+var version := "4.2"
+## The operator's callsign, shown in the top bar.
+var user := "Opérateur"
 var px := 16
 ## Next step written by the station from the profile; empty falls back to a generic hint.
 var objective := ""
@@ -37,6 +46,10 @@ var inbox: Button
 var shortcuts: VBoxContainer
 var windows := {}
 var running := {}
+## Taskbar label of each window (applications have a longer title than their key).
+var labels := {}
+## Windows that host a station application (mission workstation, operations centre).
+const APPS = ["mission","ops"]
 var focused := ""
 var messages := []
 var mail_list: VBoxContainer
@@ -49,7 +62,9 @@ var tick := 0.0
 
 func _ready() -> void:
 	px = clampi(px,14,24)
+	_tint()
 	if done: unlocked = true
+	_track_alert()
 	_make_messages()
 	desk = Control.new()
 	add_child(desk)
@@ -72,6 +87,13 @@ func _ready() -> void:
 		alert.show()
 		alert.get_node("Contents/OpenAlert").call_deferred("grab_focus")
 
+## A new mission brings a new alert: forget that the previous one was dismissed or seen.
+func _track_alert() -> void:
+	if session.get("alert_for","") != str(mission.code):
+		session.erase("dismissed")
+		session.erase("seen")
+		session.alert_for = str(mission.code)
+
 func _pending() -> bool:
 	return not done and not active
 
@@ -92,12 +114,19 @@ func _panel() -> void:
 	var brand := S.button("GHOST OS",_toggle_menu,"logo",17)
 	brand.icon = S.icon("logo",26)
 	brand.add_theme_font_override("font",S.BOLD)
+	brand.tooltip_text = "GHOST/OS "+version
 	line.add_child(brand)
 	line.add_child(S.text("│",16,S.MUTED))
 	line.add_child(S.button("Applications ▾",_toggle_menu))
+	# The taskbar scrolls instead of pushing the clock off screen when many windows are open.
+	var strip := ScrollContainer.new()
+	strip.size_flags_horizontal = SIZE_EXPAND_FILL
+	strip.vertical_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
+	strip.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_SHOW_NEVER
+	line.add_child(strip)
 	tasks = S.row(2)
-	tasks.size_flags_horizontal = SIZE_EXPAND_FILL
-	line.add_child(tasks)
+	tasks.size_flags_vertical = SIZE_EXPAND_FILL
+	strip.add_child(tasks)
 	var net := S.button("",func(): open_window("Fichiers"),"wifi")
 	net.tooltip_text = "Simulation locale · Consulter le périmètre"
 	line.add_child(net)
@@ -112,7 +141,7 @@ func _panel() -> void:
 	clock = S.text(Time.get_time_string_from_system().left(5),16)
 	line.add_child(clock)
 	line.add_child(S.text("│",16,S.MUTED))
-	profile = S.button("Kay",func(): requested.emit("settings"))
+	profile = S.button(user,_toggle_power)
 	profile.tooltip_text = "Réglages · "+level
 	profile.icon = _badge(S.AMBER)
 	line.add_child(profile)
@@ -185,6 +214,12 @@ func _menu() -> void:
 		b.alignment = HORIZONTAL_ALIGNMENT_LEFT
 		col.add_child(b)
 	col.add_child(HSeparator.new())
+	for key in TOOLS:
+		var t := S.button(key,_launch.bind(key),key)
+		t.name = "Menu"+key
+		t.alignment = HORIZONTAL_ALIGNMENT_LEFT
+		col.add_child(t)
+	col.add_child(HSeparator.new())
 	col.add_child(S.button("Mode concentration",_continue))
 	if unlocked:
 		col.add_child(S.button("Labo libre",_go.bind("lab")))
@@ -192,6 +227,38 @@ func _menu() -> void:
 	col.add_child(S.button("Réglages",_go.bind("settings")))
 	col.add_child(S.button("Ranger les fenêtres",_arrange))
 	menu.hide()
+	_power_menu()
+
+var power: PanelContainer
+
+## The session menu under the operator's name: lock, restart, shut down, like any computer.
+func _power_menu() -> void:
+	power = S.surface(8)
+	add_child(power)
+	power.name = "Session"
+	power.custom_minimum_size.x = 230
+	var col := S.column(3)
+	power.add_child(col)
+	col.add_child(S.text(user+" · "+level,14,S.MUTED))
+	col.add_child(HSeparator.new())
+	for item in [["Réglages","settings"],["Verrouiller","lock"],["Redémarrer","restart"],["Éteindre","shutdown"]]:
+		var b := S.button(item[0],_go_power.bind(item[1]))
+		b.name = item[1]
+		b.alignment = HORIZONTAL_ALIGNMENT_LEFT
+		col.add_child(b)
+	power.hide()
+
+func _go_power(route: String) -> void:
+	power.hide()
+	requested.emit(route)
+
+func _toggle_power() -> void:
+	menu.hide()
+	power.visible = not power.visible
+	if power.visible:
+		power.reset_size()
+		power.position = Vector2(size.x-power.size.x-8,44)
+		power.get_child(0).get_child(2).grab_focus()
 
 func _go(route: String) -> void:
 	menu.hide()
@@ -206,6 +273,7 @@ func _launch(key: String) -> void:
 		_: open_window(key)
 
 func _toggle_menu() -> void:
+	power.hide()
 	menu.visible = not menu.visible
 	if menu.visible: menu.get_child(0).get_child(0).grab_focus()
 
@@ -325,18 +393,30 @@ func _build_notification() -> void:
 	badge.texture = S.icon("warning",21)
 	badge.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
 	head.add_child(badge)
-	head.add_child(S.text("Alerte "+str(mission.severity).to_lower(),17,S.INK,true))
+	var heading := S.text("",17,S.INK,true)
+	heading.name = "AlertHeading"
+	head.add_child(heading)
 	head.add_child(S.spacer())
 	var dismiss := S.button("",_dismiss,"close")
 	dismiss.tooltip_text = "Masquer la notification"
 	head.add_child(dismiss)
-	col.add_child(S.text("%s · %s · %s" % [mission.code, mission.client, mission.site],15))
-	col.add_child(S.text(mission.alert,15,S.MUTED,false,true))
+	var where := S.text("",15)
+	where.name = "AlertWhere"
+	col.add_child(where)
+	var what := S.text("",15,S.MUTED,false,true)
+	what.name = "AlertWhat"
+	col.add_child(what)
+	_alert_texts()
 	var go := S.button(" Ouvrir l’alerte  → ",_continue,"",15,true)
 	go.name = "OpenAlert"
 	go.size_flags_horizontal = SIZE_SHRINK_BEGIN
 	col.add_child(go)
 	alert.hide()
+
+func _alert_texts() -> void:
+	alert.find_child("AlertHeading",true,false).text = "Alerte "+str(mission.severity).to_lower()
+	alert.find_child("AlertWhere",true,false).text = "%s · %s · %s" % [mission.code, mission.client, mission.site]
+	alert.find_child("AlertWhat",true,false).text = str(mission.alert)
 
 func _dismiss() -> void:
 	session.dismissed = true
@@ -366,6 +446,12 @@ func _initial(key: String) -> Rect2:
 			var high := maxf(185+f*8,area.y*.215)
 			var top := _initial("Messagerie").end.y + 14
 			return Rect2(area.x*.245,minf(area.y-high-8,maxf(top,area.y*.653)),maxf(556,area.x*.41),high)
+		"Intranet":
+			return Rect2(area.x*.16,area.y*.05,minf(area.x*.66,960),area.y*.86)
+		"Bloc-notes":
+			return Rect2(area.x*.52,area.y*.08,minf(area.x*.36,520),minf(area.y*.7,460))
+		"Tâches":
+			return Rect2(area.x*.22,area.y*.14,minf(area.x*.56,700),minf(area.y*.66,440))
 		_:
 			return Rect2(area.x*.30,area.y*.22,540,320)
 
@@ -402,11 +488,13 @@ func open_window(key: String) -> void:
 		_raise(key)
 		return
 	var window := DeskWindow.new()
-	var content: Control
-	match key:
-		"Messagerie": content = _mail()
-		"Terminal": content = _terminal()
-		_: content = _dossier(key)
+	var content: Control = null
+	if factory.is_valid(): content = factory.call(key)
+	if content == null:
+		match key:
+			"Messagerie": content = _mail()
+			"Terminal": content = _terminal()
+			_: content = _dossier(key)
 	desk.add_child(window)
 	window.configure(key,content,_initial(key))
 	window.minimized.connect(_minimize.bind(key))
@@ -420,13 +508,73 @@ func open_window(key: String) -> void:
 	window.fit()
 	_raise(key)
 
+## Opens a station application in a desktop window, or swaps the screen of the one already open.
+func open_app(key: String, title: String, glyph: String, content: Control) -> void:
+	menu.hide()
+	_dismiss()
+	labels[key] = title
+	if windows.has(key):
+		windows[key].set_content(content,title)
+		running[key].icon = S.icon(glyph,18)
+		_raise(key)
+		return
+	var window := DeskWindow.new()
+	window.minimum = Vector2(640,420)
+	desk.add_child(window)
+	window.configure(title,content,Rect2(Vector2(24,16),desk.size*Vector2(.9,.9)),key,glyph)
+	window.expanded = true
+	window.restore = Rect2(Vector2(40,24),(desk.size*Vector2(.82,.86)).max(window.minimum))
+	window.minimized.connect(_minimize.bind(key))
+	window.closed.connect(_close.bind(key))
+	windows[key] = window
+	var task := S.button(title,_task.bind(key),glyph,14)
+	task.name = key
+	task.tooltip_text = title
+	running[key] = task
+	tasks.add_child(task)
+	window.fit()
+	_raise(key)
+
+## The station screen in the focused application window, if any.
+func focused_app() -> Control:
+	if focused in APPS and windows.has(focused): return windows[focused].content
+	return null
+
+## Closes the focused application window (the screen asked to go back to the desktop).
+func close_focused_app() -> void:
+	if focused in APPS and windows.has(focused): _close(focused)
+
+func has_app(key: String) -> bool:
+	return windows.has(key)
+
+## New profile state after a mission or a setting: banner, alert, messages and indicators follow.
+func _tint() -> void:
+	var paper := get_node_or_null("Wallpaper")
+	if paper: paper.modulate = tint
+
+func refresh(state: Dictionary) -> void:
+	for k in state: set(k,state[k])
+	_tint()
+	if done: unlocked = true
+	_track_alert()
+	_make_messages()
+	_update_banner()
+	monitor.site = mission.site
+	monitor.set_state(_pending(),done)
+	if windows.has("Messagerie"): _read(clampi(session.get("letter",0),0,messages.size()-1))
+	_alert_texts()
+	alert.visible = _pending() and not session.get("dismissed",false)
+	_badges()
+
 func _raise(key: String) -> void:
 	var window = windows[key]
 	window.show()
 	desk.move_child(window,-1)
 	focused = key
 	_highlight()
-	if key == "Terminal": command.grab_focus()
+	var content = window.content
+	if is_instance_valid(command) and content.is_ancestor_of(command): command.grab_focus()
+	elif content.has_method("Focus"): content.call("Focus")
 	elif is_instance_valid(command) and command.has_focus(): command.release_focus()
 
 func _highlight() -> void:
@@ -436,7 +584,7 @@ func _highlight() -> void:
 			style.border_color = S.AMBER
 			style.border_width_bottom = 3
 		running[key].add_theme_stylebox_override("normal",style)
-		running[key].text = key if running.size() <= 3 or key == focused else ""
+		running[key].text = labels.get(key,key) if running.size() <= 3 or key == focused else ""
 
 func _task(key: String) -> void:
 	if focused == key: _minimize(key)
@@ -454,6 +602,7 @@ func _minimize(key: String) -> void:
 
 func _close(key: String) -> void:
 	_minimize(key)
+	if key in APPS: requested.emit("closed:"+key)
 	var w = windows[key]
 	desk.remove_child(w)
 	w.queue_free()
@@ -485,11 +634,65 @@ func _unhandled_key_input(event: InputEvent) -> void:
 		elif alert.visible: _dismiss()
 		elif not focused.is_empty(): _minimize(focused)
 		else: return
+	elif event.alt_pressed and event.keycode == KEY_TAB: cycle(-1 if event.shift_pressed else 1)
+	elif event.meta_pressed and event.keycode in [KEY_LEFT,KEY_RIGHT,KEY_UP,KEY_DOWN] and windows.has(focused):
+		windows[focused].snap({KEY_LEFT:"left",KEY_RIGHT:"right",KEY_UP:"max",KEY_DOWN:"restore"}[event.keycode])
 	elif event.alt_pressed and event.keycode == KEY_M: _launch("Messagerie")
 	elif event.alt_pressed and event.keycode == KEY_T: _launch("Terminal")
 	elif event.alt_pressed and event.keycode == KEY_A: _notifications()
 	else: return
 	accept_event()
+
+## Alt+Tab: brings the next visible (or minimized) window to the front and names it briefly.
+func cycle(direction := 1) -> void:
+	var keys: Array = []
+	for i in range(desk.get_child_count()-1,-1,-1):
+		var n := str(desk.get_child(i).name)
+		if windows.has(n): keys.append(n)
+	if keys.is_empty(): return
+	var at := keys.find(focused)
+	var next: String = keys[posmod(at + direction, keys.size())] if at >= 0 else keys[0]
+	if keys.size() > 1 and next == focused: next = keys[1]
+	_raise(next)
+	notify(labels.get(next,next),"Alt+Tab pour passer à la fenêtre suivante","",1.2)
+
+var toasts: VBoxContainer
+
+## A notification in the top-right corner, like a real desktop: a title, a line, and it fades after a few seconds.
+func notify(title: String, body: String, glyph := "", seconds := 5.0) -> void:
+	if not is_instance_valid(toasts):
+		# Bottom-right, above the next-step banner, like the notifications of a desktop system.
+		toasts = S.column(8)
+		toasts.name = "Toasts"
+		toasts.mouse_filter = MOUSE_FILTER_IGNORE
+		toasts.alignment = BoxContainer.ALIGNMENT_END
+		add_child(toasts)
+		toasts.set_anchors_preset(PRESET_BOTTOM_RIGHT)
+		toasts.offset_left = -356
+		toasts.offset_right = -16
+		toasts.offset_top = -BANNER-12-360
+		toasts.offset_bottom = -BANNER-12
+		toasts.grow_vertical = GROW_DIRECTION_BEGIN
+	var card := S.surface(12,Color("#101828f2"),S.AMBER if glyph == "" else S.MINT)
+	card.mouse_filter = MOUSE_FILTER_IGNORE
+	var row := S.row(10)
+	card.add_child(row)
+	if not glyph.is_empty():
+		var mark := TextureRect.new()
+		mark.texture = S.icon(glyph,24)
+		mark.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
+		row.add_child(mark)
+	var col := S.column(2)
+	col.size_flags_horizontal = SIZE_EXPAND_FILL
+	row.add_child(col)
+	col.add_child(S.text(title,15,S.INK,true,true))
+	if not body.is_empty(): col.add_child(S.text(body,13,S.MUTED,false,true))
+	toasts.add_child(card)
+	while toasts.get_child_count() > 4: toasts.get_child(0).free()
+	var tween := card.create_tween()
+	tween.tween_interval(seconds)
+	tween.tween_property(card,"modulate:a",0.0,0.4)
+	tween.tween_callback(card.queue_free)
 
 func _make_messages() -> void:
 	var subject := "Première garde"

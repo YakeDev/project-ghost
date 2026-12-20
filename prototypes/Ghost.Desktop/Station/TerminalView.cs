@@ -6,7 +6,8 @@ namespace Ghost.Desktop.Station;
 
 /// <summary>
 /// The simulated terminal: fills its zone and resizes with the window, the command line stays at the bottom.
-/// Tab completes, Up/Down walk the history, Ctrl+L clears, Ctrl+C drops the current line.
+/// Tab completes, Up/Down walk the history, Ctrl+L clears, Ctrl+C drops the current line, and the usual
+/// readline keys work: Ctrl+A/E start/end of line, Ctrl+U/K cut before/after the caret, Ctrl+W cuts a word.
 /// </summary>
 public partial class TerminalView : PanelContainer
 {
@@ -177,6 +178,31 @@ public partial class TerminalView : PanelContainer
             case Key.L when key.CtrlPressed:
                 Clear();
                 return true;
+            case Key.A when key.CtrlPressed && !key.ShiftPressed:
+                _input.Deselect();
+                _input.CaretColumn = 0;
+                return true;
+            case Key.E when key.CtrlPressed:
+                _input.CaretColumn = _input.Text.Length;
+                return true;
+            case Key.U when key.CtrlPressed:
+                _input.Text = _input.Text[_input.CaretColumn..];
+                _input.CaretColumn = 0;
+                return true;
+            case Key.K when key.CtrlPressed:
+                _input.Text = _input.Text[.._input.CaretColumn];
+                _input.CaretColumn = _input.Text.Length;
+                return true;
+            case Key.W when key.CtrlPressed:
+            {
+                var caret = _input.CaretColumn;
+                var start = caret;
+                while (start > 0 && _input.Text[start - 1] == ' ') start--;
+                while (start > 0 && _input.Text[start - 1] != ' ') start--;
+                _input.Text = _input.Text[..start] + _input.Text[caret..];
+                _input.CaretColumn = start;
+                return true;
+            }
             case Key.C when key.CtrlPressed && !_input.HasSelection():
                 Print($"{_prompt()} {_input.Text}^C", Faint);
                 _input.Clear();

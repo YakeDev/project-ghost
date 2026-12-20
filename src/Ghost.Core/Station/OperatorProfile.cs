@@ -27,6 +27,12 @@ public sealed class StationSettings
     public bool Ambience { get; set; } = true;
     public int FontSize { get; set; } = 16;
     public bool ReducedMotion { get; set; }
+    /// <summary>Keyboard layout chosen at installation (shown in the settings; the simulation does not remap keys).</summary>
+    public string Keyboard { get; set; } = "AZERTY (France)";
+    /// <summary>Minutes without input before the desktop locks; 0 never locks.</summary>
+    public int LockAfterMinutes { get; set; } = 10;
+    /// <summary>Desktop ambience (see SystemProgress.Ambiences).</summary>
+    public string Wallpaper { get; set; } = "Nuit";
 }
 
 /// <summary>
@@ -60,6 +66,15 @@ public sealed class OperatorProfile
     public Dictionary<string, string> Certificates { get; set; } = new(StringComparer.Ordinal);
     /// <summary>Name shown on the operator card (letters, digits, - and _).</summary>
     public string Callsign { get; set; } = "";
+    /// <summary>The station's notepad, kept between sessions.</summary>
+    public string Notes { get; set; } = "";
+    public const int MaxNotes = 32 * 1024;
+    /// <summary>Installed GHOST/OS version (updates arrive with closed cases).</summary>
+    public string OsVersion { get; set; } = SystemProgress.BaseVersion;
+    /// <summary>Achievement id to the date it was earned.</summary>
+    public Dictionary<string, string> Achievements { get; set; } = new(StringComparer.Ordinal);
+    /// <summary>Things found on the operator's own machine (secret achievements).</summary>
+    public List<string> Discoveries { get; set; } = new();
 
     public bool Completed(string missionId) => Missions.TryGetValue(missionId, out var m) && m.Completions > 0;
 
@@ -143,6 +158,8 @@ public sealed class OperatorProfile
         Settings ??= new StationSettings();
         Settings.Volume = double.IsFinite(Settings.Volume) ? Math.Clamp(Settings.Volume, 0, 1) : 0.7;
         Settings.FontSize = Math.Clamp(Settings.FontSize, 14, 24);
+        Settings.Keyboard = Settings.Keyboard is { Length: > 0 and <= 40 } ? Settings.Keyboard : "AZERTY (France)";
+        Settings.LockAfterMinutes = Math.Clamp(Settings.LockAfterMinutes, 0, 120);
         Board = (Board ?? new()).Where(b => b is { Length: <= 32 }).Distinct().Take(MaxEntries).ToList();
         Rules = (Rules ?? new()).Where(r => r is not null && DetectionRule.IsValid(r)).Take(32).ToList();
         Reputation = new Dictionary<string, int>((Reputation ?? new()).Where(p => p.Key is { Length: <= 32 })
@@ -154,6 +171,12 @@ public sealed class OperatorProfile
         Certificates = new Dictionary<string, string>((Certificates ?? new()).Where(p => p.Key is { Length: <= 32 } && p.Value is { Length: <= 10 })
             .Take(32), StringComparer.Ordinal);
         Callsign = OperatorCard.CleanCallsign(Callsign);
+        OsVersion = System.Version.TryParse(OsVersion, out var os) && os.Major is >= 4 and <= 9 ? OsVersion! : SystemProgress.BaseVersion;
+        Achievements = new Dictionary<string, string>((Achievements ?? new()).Where(p => p.Key is { Length: <= 32 } && p.Value is { Length: <= 10 })
+            .Take(64), StringComparer.Ordinal);
+        Discoveries = (Discoveries ?? new()).Where(d => d is { Length: <= 32 }).Distinct().Take(32).ToList();
+        Settings.Wallpaper = Settings.Wallpaper is { Length: > 0 and <= 20 } ? Settings.Wallpaper : "Nuit";
+        Notes = (Notes ?? "").Length > MaxNotes ? Notes![..MaxNotes] : Notes ?? "";
         if (Active is not null && !MissionRun.TryRestore(Active, out _)) Active = null;
         return this;
     }

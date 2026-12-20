@@ -82,6 +82,24 @@ func _exercise() -> void:
 		check(mail.expanded and mail.size == ui.desk.size,"maximize")
 		mail.toggle_maximize()
 		check(mail.get_rect().is_equal_approx(before),"unmaximize")
+		# Snap: half screen left and right, back to the previous size.
+		mail.snap("left")
+		check(mail.position == Vector2.ZERO and is_equal_approx(mail.size.x,floorf(ui.desk.size.x/2)) and mail.size.y == ui.desk.size.y,"snap left")
+		mail.snap("right")
+		check(is_equal_approx(mail.get_rect().end.x,ui.desk.size.x),"snap right")
+		mail.snap("restore")
+		check(mail.get_rect().is_equal_approx(before),"snap restore")
+		# Alt+Tab brings another window forward; a notification appears and stays on screen.
+		var was: String = ui.focused
+		ui.cycle()
+		check(ui.focused != was and ui.windows.has(ui.focused),"Alt+Tab")
+		ui.notify("Certification obtenue","T1 · Trieur d'alertes","Missions")
+		for i in 2: await process_frame
+		check(ui.toasts.get_child_count() >= 1 and ui.get_rect().encloses(ui.toasts.get_global_rect()),"notification off screen")
+		# System tools open in their own windows from the Applications menu.
+		for tool in ui.TOOLS:
+			ui._launch(tool)
+			check(ui.windows.has(tool) and ui.focused == tool,"tool "+tool)
 		ui._submit("inconnue")
 		check("Commande inconnue" in ui.output.get_parsed_text(),"terminal local")
 		ui._submit("alertes")
@@ -110,7 +128,7 @@ func _exercise() -> void:
 			for w in ui.windows.values():
 				check(Rect2(Vector2.ZERO,ui.desk.size).encloses(w.get_rect()),"off-screen "+str(w.name))
 			check(ui.shortcuts.get_rect().end.y <= ui.desk.size.y,"shortcuts off screen")
-			check(ui.tasks.get_parent().get_parent().size.x <= bounds.x,"panel overflow")
+			check(ui.tasks.get_parent().get_parent().get_parent().size.x <= bounds.x and ui.clock.get_global_rect().end.x <= bounds.x,"panel overflow")
 		ui._toggle_menu()
 		for i in 3: await process_frame
 		check(ui.get_rect().encloses(ui.menu.get_rect()),"menu off screen")

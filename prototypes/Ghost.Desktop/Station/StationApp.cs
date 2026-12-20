@@ -56,7 +56,75 @@ public partial class StationApp : Control
     public override void _Process(double delta)
     {
         StationAudio.Pump();
+        // Like a real workstation, the session locks after a while without input. Missions are saved first.
+        var minutes = Profile.Settings.LockAfterMinutes;
+        if (minutes > 0 && DesktopAlive && _lock is null && !Sandbox && (_idle += delta) > minutes * 60) Lock();
         if (_toast.Visible && (_toastTime -= delta) <= 0) _toast.Visible = false;
+    }
+
+    private double _idle;
+    private SessionScreen? _lock;
+
+    public override void _Input(InputEvent e)
+    {
+        if (e is InputEventKey or InputEventMouseButton) _idle = 0;
+    }
+
+    /// <summary>Locks the session: the desktop stays as it is behind the lock screen.</summary>
+    public void Lock()
+    {
+        if (_lock is not null) return;
+        foreach (var app in _apps.Values) if (app is Workstation ws && IsInstanceValid(ws)) ws.Pause();
+        Save();
+        _lock = new SessionScreen(this, locked: true, Unlock);
+        AddChild(_lock);
+        _lock.SetAnchorsAndOffsetsPreset(LayoutPreset.FullRect);
+        StationAudio.Play(Cue.Open);
+    }
+
+    public bool Locked => _lock is not null;
+
+    private void Unlock()
+    {
+        _lock?.QueueFree();
+        _lock = null;
+        _idle = 0;
+    }
+
+    /// <summary>Restarts the station: everything is saved, then the firmware and the boot log run again.</summary>
+    public void Restart()
+    {
+        foreach (var app in _apps.Values) if (app is Workstation ws && IsInstanceValid(ws)) ws.Pause();
+        if (_screen is Workstation current) current.Pause();
+        Save();
+        Unlock();
+        CloseOverlay();
+        _desktopSession.Clear();
+        Show(new BootScreen(this));
+    }
+
+    /// <summary>Saves everything and quits, after a short shutdown screen.</summary>
+    public async void ShutDown()
+    {
+        foreach (var app in _apps.Values) if (app is Workstation ws && IsInstanceValid(ws)) ws.Pause();
+        if (_screen is Workstation current) current.Pause();
+        Save();
+        Unlock();
+        CloseOverlay();
+        var off = new ColorRect { Color = new Color(0.01f, 0.015f, 0.025f) };
+        AddChild(off);
+        off.SetAnchorsAndOffsetsPreset(LayoutPreset.FullRect);
+        var center = new CenterContainer();
+        off.AddChild(center);
+        center.SetAnchorsAndOffsetsPreset(LayoutPreset.FullRect);
+        var col = new VBoxContainer();
+        center.AddChild(col);
+        foreach (var line in new[] { "Enregistrement de ta progression… fait.", "Arrêt des services…", "GHOST/OS s'éteint. À bientôt, opérateur." })
+            col.AddChild(Text(line, Body, Muted, wrap: false));
+        StationAudio.Play(Cue.Confirm);
+        if (Sandbox) return;
+        await ToSignal(GetTree().CreateTimer(1.4), SceneTreeTimer.SignalName.Timeout);
+        GetTree().Quit();
     }
 
     public override void _UnhandledKeyInput(InputEvent e)
@@ -69,10 +137,29 @@ public partial class StationApp : Control
 
     // ---------- navigation ----------
 
+    /// <summary>The desktop is on screen: applications then open in its windows, like programs on a computer.</summary>
+    public bool Windowed => DesktopAlive;
+
+    private bool DesktopAlive => _desktop is not null && IsInstanceValid(_desktop) && _screen == _desktop;
+
+    /// <summary>What the player is looking at: the focused application window on the desktop, else the full screen.</summary>
+    public Control? Current => DesktopAlive && _desktop!.Call("focused_app").AsGodotObject() is Control app ? app : _screen;
+
+    private readonly Dictionary<string, Control> _apps = new(StringComparer.Ordinal);
+
     public void Show(Control screen)
     {
+        if (DesktopAlive && screen is not BootScreen)
+        {
+            var (key, title, glyph) = AppIdentity(screen);
+            _apps[key] = screen;
+            _desktop!.Call("open_app", key, title, glyph, screen);
+            RefreshDesktop();
+            return;
+        }
         _screen?.QueueFree();
         _desktop = null;
+        _apps.Clear();
         _screen = screen;
         _layer.AddChild(screen);
         screen.SetAnchorsAndOffsetsPreset(LayoutPreset.FullRect);
@@ -83,29 +170,84 @@ public partial class StationApp : Control
         }
     }
 
+    /// <summary>Window key, title and icon of a station screen opened on the desktop.</summary>
+    private static (string Key, string Title, string Glyph) AppIdentity(Control screen) => screen switch
+    {
+        Workstation w => ("mission", $"Poste d'analyse · {w.Code}", "Terminal"),
+        HubScreen => ("ops", "Missions", "Missions"),
+        ReplayScreen => ("ops", "Miroir", "Enquête"),
+        RulesScreen => ("ops", "Règles de détection", "Alertes"),
+        BoardScreen => ("ops", "Tableau d'enquête", "Enquête"),
+        LabScreen => ("ops", "Labo libre", "Terminal"),
+        NightWatchScreen => ("ops", "Garde de nuit", "Alertes"),
+        HuntScreen => ("ops", "Chasse", "Enquête"),
+        CardScreen => ("ops", "Carte d'opérateur", "Fichiers"),
+        _ => ("ops", "Centre d'opérations", "Missions"),
+    };
+
+    /// <summary>Back to the desktop: closes the focused application window, or builds the desktop when it is not on screen.</summary>
     public void ShowDesktop()
+    {
+        if (DesktopAlive)
+        {
+            _desktop!.Call("close_focused_app");
+            RefreshDesktop();
+            return;
+        }
+        CreateDesktop();
+    }
+
+    private Godot.Collections.Dictionary DesktopState()
+    {
+        var (_, blueprint) = DesktopMission();
+        return new Godot.Collections.Dictionary
+        {
+            ["done"] = Profile.Active is null && NextMission() is null,
+            ["unlocked"] = Profile.Completed("OP-01"),
+            ["active"] = Profile.Active is not null,
+            ["objective"] = NextStep(),
+            ["tint"] = Color.FromHtml(SystemProgress.CurrentAmbience(Profile).Tint),
+            ["version"] = Profile.OsVersion,
+            ["mission"] = new Godot.Collections.Dictionary
+            {
+                ["code"] = blueprint.Code, ["title"] = blueprint.Title, ["client"] = blueprint.Client,
+                ["site"] = Site(blueprint), ["severity"] = blueprint.Alert.Severity, ["alert"] = blueprint.Alert.Title,
+            },
+        };
+    }
+
+    /// <summary>The desktop follows the profile after a mission, a pause or a setting.</summary>
+    internal void RefreshDesktop()
+    {
+        if (!DesktopAlive) return;
+        _desktop!.Call("refresh", DesktopState());
+        CallDeferred(MethodName.CheckProgress);
+    }
+
+    private void CreateDesktop()
     {
         var desktop = GD.Load<PackedScene>("res://Station/Desktop/Desktop.tscn").Instantiate<Control>();
         desktop.Set("session", _desktopSession);
-        var (_, blueprint) = DesktopMission();
-        desktop.Set("done", Profile.Active is null && NextMission() is null);
-        desktop.Set("unlocked", Profile.Completed("OP-01"));
-        desktop.Set("mission", new Godot.Collections.Dictionary
-        {
-            ["code"] = blueprint.Code, ["title"] = blueprint.Title, ["client"] = blueprint.Client,
-            ["site"] = Site(blueprint), ["severity"] = blueprint.Alert.Severity, ["alert"] = blueprint.Alert.Title,
-        });
-        desktop.Set("active", Profile.Active is not null);
+        foreach (var (k, v) in DesktopState()) desktop.Set(k.AsString(), v);
         desktop.Set("level", Profile.Guidance.Label());
         desktop.Set("muted", Profile.Settings.Muted);
         desktop.Set("px", Profile.Settings.FontSize);
-        desktop.Set("objective", NextStep());
         desktop.Set("calm", Profile.Settings.ReducedMotion);
+        desktop.Set("user", string.IsNullOrEmpty(Profile.Callsign) ? "Opérateur" : Profile.Callsign);
+        desktop.Set("factory", Callable.From<string, Control?>(Tool));
         desktop.Connect("requested", Callable.From<string>(route =>
         {
             if (_screen != desktop || _overlay is not null) return;
             switch (route)
             {
+                case "continue" when Profile.Active is not null && _desktop!.Call("has_app", "mission").AsBool():
+                    _desktop.Call("_raise", "mission");
+                    break;
+                case "closed:mission" or "closed:ops":
+                    // A closed mission window is a pause: the checkpoint is saved, the desktop shows where things stand.
+                    if (_apps.Remove(route[7..], out var closed) && closed is Workstation ws && IsInstanceValid(ws)) ws.Pause();
+                    RefreshDesktop();
+                    break;
                 case "continue":
                     if (Profile.Active is not null) ResumeMission();
                     else if (NextMission() is { } next) StartMission(next, Profile.Guidance);
@@ -116,6 +258,9 @@ public partial class StationApp : Control
                 case "rules" when Profile.Completed("OP-01"): Show(new RulesScreen(this, ShowDesktop)); break;
                 case "lab" when Profile.Completed("OP-01"): OpenLab(); break;
                 case "settings": OpenSettings(); break;
+                case "lock": Lock(); break;
+                case "restart": Restart(); break;
+                case "shutdown": ShutDown(); break;
                 case "sound":
                     Profile.Settings.Muted = !Profile.Settings.Muted;
                     StationAudio.Apply(Profile.Settings);
@@ -126,6 +271,81 @@ public partial class StationApp : Control
         Show(desktop);
         _desktop = desktop;
         SetDesktopInput();
+        CallDeferred(MethodName.CheckProgress);
+    }
+
+    private HomeStation? _home;
+    private readonly DateTime _bootedAt = DateTime.Now;
+
+    /// <summary>The operator's own machine (terminal, journal, processes), rebuilt when the callsign changes.</summary>
+    public HomeStation Home
+    {
+        get
+        {
+            var user = OperatorCard.CleanCallsign(Profile.Callsign).ToLowerInvariant();
+            if (_home is null || _home.User != (user.Length >= 2 ? user.Replace('_', '-') : "operateur"))
+            {
+                _home = new HomeStation(Profile.Callsign, Profile.Missions.Where(m => m.Value.Completions > 0).Select(m => m.Key).ToArray(), _bootedAt);
+                _home.Route += route => CallDeferred(MethodName.OpenRoute, route);
+                _home.Discovered += found =>
+                {
+                    if (Profile.Discoveries.Contains(found)) return;
+                    Profile.Discoveries.Add(found);
+                    Save();
+                    CallDeferred(MethodName.CheckProgress);
+                };
+            }
+            _home.Version = Profile.OsVersion;
+            return _home;
+        }
+    }
+
+    /// <summary>Installs the system updates and records the achievements the profile now deserves, with notifications.</summary>
+    private void CheckProgress()
+    {
+        var updates = SystemProgress.Install(Profile);
+        var earned = SystemProgress.Award(Profile, DateTime.Now);
+        if (updates.Count == 0 && earned.Count == 0) return;
+        Save();
+        if (_home is not null) _home.Version = Profile.OsVersion;
+        foreach (var u in updates.Where(u => u.Version != SystemProgress.BaseVersion))
+            Notify($"Mise à jour installée · GHOST/OS {u.Version} « {u.Title} »", string.Join(" ", u.Notes), "logo");
+        foreach (var a in earned) Notify("Succès débloqué · " + a.Title, a.Description, "target");
+        if (DesktopAlive) _desktop!.Call("refresh", DesktopState());
+    }
+
+    /// <summary>Content of a desktop tool window: the real terminal, the notepad, the task manager, the browser.</summary>
+    private Control? Tool(string key)
+    {
+        switch (key)
+        {
+            case "Terminal":
+                var home = Home;
+                var terminal = new TerminalView(home.Execute,
+                    t => Ghost.Core.Shell.ShellCompletion.Complete(t, home.CommandNames, home.VisiblePaths(), home.WorkingDirectory),
+                    home.Prompt);
+                terminal.Print($"GHOST/OS {Profile.OsVersion} · ghsh 1.4 · tape « aide » ou « cat LISEZMOI.txt ». Ce terminal est simulé : rien ne sort du poste.", Faint);
+                return terminal;
+            case "Bloc-notes": return new NotepadView(this);
+            case "Tâches": return new TaskManagerView(Home);
+            case "Intranet": return new BrowserView(this);
+            default: return null;
+        }
+    }
+
+    /// <summary>Opens what a shell shortcut asked for (mission, missions, mail, notes, tasks, browser).</summary>
+    private void OpenRoute(string route)
+    {
+        if (!DesktopAlive) return;
+        switch (route)
+        {
+            case "continue": _desktop!.Call("_continue"); break;
+            case "missions": ShowHub(); break;
+            case "mail": _desktop!.Call("open_window", "Messagerie"); break;
+            case "notes": _desktop!.Call("open_window", "Bloc-notes"); break;
+            case "tasks": _desktop!.Call("open_window", "Tâches"); break;
+            case "browser": _desktop!.Call("open_window", "Intranet"); break;
+        }
     }
 
     /// <summary>The first mission offered and not yet completed, in catalog order (null when all are done).</summary>
@@ -190,7 +410,7 @@ public partial class StationApp : Control
             StationAudio.Play(Cue.Confirm);
         }
         Show(new HubScreen(this));
-        if (earned.Count > 0) Toast("Certification obtenue : " + string.Join(", ", earned.Select(c => $"{c.Code} {c.Name}")));
+        if (earned.Count > 0) Notify("Certification obtenue", string.Join(", ", earned.Select(c => $"{c.Code} {c.Name}")), "Missions");
     }
 
     public void StartMission(IMissionDefinition definition, GuidanceLevel guidance, ulong? seed = null)
@@ -235,6 +455,13 @@ public partial class StationApp : Control
 
     public void OpenSettings(Action? changed = null) => OpenOverlay(new SettingsPanel(this, changed));
 
+    /// <summary>A desktop notification when the desktop is on screen, else the small toast.</summary>
+    public void Notify(string title, string body, string glyph = "")
+    {
+        if (DesktopAlive) _desktop!.Call("notify", title, body, glyph, 6.0);
+        else Toast(body.Length > 0 ? $"{title} : {body}" : title);
+    }
+
     public void Toast(string text)
     {
         _toast.Text = text;
@@ -250,7 +477,7 @@ public partial class StationApp : Control
     {
         Profile.Settings.FontSize = Math.Clamp(Profile.Settings.FontSize + delta, 14, 24);
         ApplyTheme();
-        if (_desktop is not null) ShowDesktop();
+        if (DesktopAlive && _apps.Count == 0) CreateDesktop();
         Save();
         Toast($"Taille du texte : {Profile.Settings.FontSize}");
     }
@@ -261,7 +488,7 @@ public partial class StationApp : Control
         Theme = StationTheme.Build();
         _backdrop.Animated = !Profile.Settings.ReducedMotion;
         _backdrop.QueueRedraw();
-        if (_screen is IRefreshable refreshable) refreshable.Rebuild();
+        if (Current is IRefreshable refreshable) refreshable.Rebuild();
     }
 
     // ---------- persistence ----------
@@ -334,16 +561,57 @@ public partial class StationApp : Control
         var run = new MissionRun(definition, 20261219, Profile.Guidance);
         var f = run.Blueprint.Scenario.Facts;
         var first = run.Blueprint.Actions[0];
-        if (scene is "boot-choix" or "boot-retour")
+        if (scene is "boot-choix" or "boot-retour" or "login" || scene.StartsWith("install-"))
         {
-            Profile.Onboarded = scene == "boot-retour";
+            Profile.Onboarded = scene is "boot-retour" or "login";
+            Profile.Callsign = "KERA-7";
             var boot = new BootScreen(this);
             Show(boot);
             boot.Finish();
+            if (!Profile.Onboarded) boot.ShowStep(scene == "boot-choix" ? 4 : scene[^1] - '0');
+        }
+        else if (scene is "desktop-terminal" or "desktop-outils")
+        {
+            Profile.Callsign = "KERA-7";
+            Profile.Missions["OP-01"] = new MissionRecord { Runs = 1, Completions = 1, BestScore = 1420, BestGrade = "A" };
+            Profile.Notes = "OP-01 · kivu-gw\n- 412 échecs SSH depuis 203.0.113.47\n- puis une connexion réussie : compte backup\n\nÀ creuser : nul1d (journalctl -p err), 4E 55 4C 4C ?";
+            ShowDesktop();
+            await ToSignal(GetTree(), SceneTree.SignalName.ProcessFrame);
+            if (_desktop?.Get("windows").AsGodotDictionary()["Terminal"].AsGodotObject() is Node w && w.Get("content").AsGodotObject() is TerminalView term)
+            {
+                _desktop.Call("_raise", "Terminal");
+                if (scene == "desktop-terminal")
+                {
+                    w.Call("snap", "left");
+                    term.Run("ghostfetch");
+                    term.Run("journalctl -p warning");
+                    term.Run("ps aux | grep -v root");
+                }
+            }
+            if (scene == "desktop-outils")
+            {
+                _desktop!.Call("open_window", "Intranet");
+                _desktop.Call("open_window", "Bloc-notes");
+                _desktop.Call("open_window", "Tâches");
+                _desktop.Call("notify", "Certification obtenue", "T1 · Trieur d'alertes", "Missions", 30.0);
+            }
+        }
+        else if (scene == "lock")
+        {
+            Profile.Callsign = "KERA-7";
+            ShowDesktop();
+            Lock();
         }
         else if (scene.StartsWith("boot")) Show(new BootScreen(this));
         else if (scene.StartsWith("replay")) Show(new ReplayScreen(this, run.Blueprint, ShowHub, scene.Length > 6 ? scene[6] - '0' : 0));
         else if (scene == "desktop") ShowDesktop();
+        else if (scene is "desktop-mission" or "desktop-ops")
+        {
+            ShowDesktop();
+            await ToSignal(GetTree(), SceneTree.SignalName.ProcessFrame);
+            if (scene == "desktop-ops") ShowHub();
+            else StartMission(definition, Profile.Guidance, 20261219);
+        }
         else if (scene.StartsWith("hub")) ShowHub();
         else if (scene is "rules") Show(new RulesScreen(this, ShowHub));
         else if (scene is "board") Show(new BoardScreen(this, ShowHub));
@@ -394,7 +662,7 @@ public partial class StationApp : Control
                 ? run.Blueprint.Tutorial[Math.Min(2, run.Blueprint.Tutorial.Count - 1)].Example
                 : run.Blueprint.ExpertCommands[0].Replace("<adresse>", run.Blueprint.Scenario.Objectives[0].Expected).Replace("<domaine>", run.Blueprint.Scenario.Objectives[0].Expected));
         }
-        for (var i = 0; i < (scene.StartsWith("boot") ? 400 : 40); i++) await ToSignal(GetTree(), SceneTree.SignalName.ProcessFrame);
+        for (var i = 0; i < (scene.StartsWith("boot") ? 400 : scene == "install-5" ? 150 : 40); i++) await ToSignal(GetTree(), SceneTree.SignalName.ProcessFrame);
         GetViewport().GetTexture().GetImage().SavePng(path);
         GD.Print("GHOST_SHOT " + path);
         GetTree().Quit();
@@ -418,20 +686,61 @@ public partial class StationApp : Control
             if (GetViewport().GuiGetFocusOwner() is not Button focused ||
                 !boot.IsAncestorOf(focused) || !focused.IsVisibleInTree() ||
                 !boot.GetGlobalRect().Encloses(focused.GetGlobalRect()))
-                failures.Add(returning ? "continue button off screen" : "first guidance choice off screen");
+                failures.Add(returning ? "login button off screen" : "installer button off screen");
+            if (returning) continue;
+            // Walk the installer like a player: language, keyboard, disk, account, help level, copy, restart, login.
+            for (var page = 0; page < 12 && !Profile.Onboarded; page++)
+            {
+                if (boot.CallsignField is { } field) { field.Text = "kera-7"; field.EmitSignal(LineEdit.SignalName.TextChanged, field.Text); }
+                if (boot.Primary is not { } next || !next.IsVisibleInTree() || next.Disabled) { boot.Finish(); }
+                else next.EmitSignal(BaseButton.SignalName.Pressed);
+                for (var i = 0; i < 3; i++) await ToSignal(GetTree(), SceneTree.SignalName.ProcessFrame);
+            }
+            if (!Profile.Onboarded || Profile.Callsign != "KERA-7" || Profile.Guidance != GuidanceLevel.Recrue)
+                failures.Add($"installer did not create the account ({Profile.Callsign}, {Profile.Guidance}, {Profile.Onboarded})");
+            boot.Primary?.EmitSignal(BaseButton.SignalName.Pressed);
+            boot.Finish();
+            await ToSignal(GetTree(), SceneTree.SignalName.ProcessFrame);
+            if (boot.Primary?.Text.Contains("Ouvrir la session") != true) failures.Add("restart did not reach the login screen");
         }
+        ShowDesktop();
+        await ToSignal(GetTree(), SceneTree.SignalName.ProcessFrame);
+        Lock();
+        await ToSignal(GetTree(), SceneTree.SignalName.ProcessFrame);
+        if (!Locked || !DesktopAlive) failures.Add("lock screen hid or closed the desktop");
+        Unlock();
+        if (Locked) failures.Add("unlock kept the lock screen");
+        // The desktop terminal is the real shell of the operator's machine; tools open in windows.
+        Control? Window(string key) => _desktop?.Get("windows").AsGodotDictionary().TryGetValue(key, out var w) == true
+            ? w.AsGodotObject() is Node node ? node.Get("content").AsGodotObject() as Control : null : null;
+        if (Window("Terminal") is TerminalView desk)
+        {
+            desk.Run("echo trace > piste.txt && cat piste.txt");
+            if (Home.Execute("cat piste.txt").Output != "trace") failures.Add("desktop terminal did not write to the home folder");
+        }
+        else failures.Add("desktop terminal is not the real shell");
+        foreach (var (key, type) in new[] { ("Bloc-notes", typeof(NotepadView)), ("Tâches", typeof(TaskManagerView)), ("Intranet", typeof(BrowserView)) })
+        {
+            _desktop?.Call("open_window", key);
+            if (Window(key)?.GetType() != type) failures.Add("tool window " + key);
+        }
+        Home.Execute("notes");
+        await ToSignal(GetTree(), SceneTree.SignalName.ProcessFrame);
+        if (_desktop?.Get("focused").AsString() != "Bloc-notes") failures.Add("shell shortcut did not open the notepad");
         ShowDesktop();
         for (var i = 0; i < 4; i++) await ToSignal(GetTree(), SceneTree.SignalName.ProcessFrame);
         if (_desktop?.FindChild("OpenAlert", true, false) is Button openAlert && openAlert.IsVisibleInTree())
         {
             openAlert.EmitSignal(BaseButton.SignalName.Pressed);
-            if (_screen is not Workstation || Profile.Active is null) failures.Add("desktop alert did not open OP-01");
+            if (Current is not Workstation || Profile.Active is null) failures.Add("desktop alert did not open OP-01");
             ShowDesktop();
             await ToSignal(GetTree(), SceneTree.SignalName.ProcessFrame);
             if (_desktop?.FindChild("Notification", true, false) is not Control { Visible: false })
                 failures.Add("duplicate desktop alert on resume");
             _desktop?.Call("_continue");
-            if (_screen is not Workstation) failures.Add("desktop did not resume the saved mission");
+            if (Current is not Workstation) failures.Add("desktop did not resume the saved mission");
+            ShowDesktop();
+            if (Current is Workstation || _desktop?.Call("has_app", "mission").AsBool() != false) failures.Add("closing the mission window kept it open");
             Profile.Active = null;
         }
         else failures.Add("missing desktop alert");
