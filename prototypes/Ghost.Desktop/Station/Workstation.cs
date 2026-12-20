@@ -496,7 +496,8 @@ public partial class Workstation : Control, IRefreshable
         if (_run.Blueprint.Anomaly is not null && _run.ShellOpen) AnomalyPin();
         var (messages, inbox) = Section("◆", "Messages");
         _right.AddChild(messages);
-        foreach (var m in _run.Messages().Reverse().Take(_run.ShellOpen ? 2 : 3))
+        var echoes = _run.Stage >= MissionStage.Contrat ? Dilemmas.Echoes(_app.Profile, _run.Blueprint.Id) : Enumerable.Empty<StoryMessage>();
+        foreach (var m in _run.Messages().Concat(echoes).Reverse().Take(_run.ShellOpen ? 2 : 3))
         {
             var row = new VBoxContainer();
             row.AddThemeConstantOverride("separation", 2);

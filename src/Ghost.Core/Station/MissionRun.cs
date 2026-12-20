@@ -32,7 +32,8 @@ public sealed record MissionOutcome(
     IReadOnlyList<ChoiceFeedback> Techniques,
     IReadOnlyList<string> Damage,
     IReadOnlyList<string> Prevented,
-    bool AnomalyPinned);
+    bool AnomalyPinned,
+    string? Decision = null);
 
 /// <summary>Replayable save of a mission in progress: the seed regenerates the world, journals replay decisions.</summary>
 public sealed record MissionCheckpoint(
@@ -48,7 +49,8 @@ public sealed record MissionCheckpoint(
     int ElapsedSeconds,
     bool AnomalyPinned = false,
     int Noise = 0,
-    bool Burned = false);
+    bool Burned = false,
+    string? Decision = null);
 
 /// <summary>
 /// The engine of one mission, from the alert to the debrief. Wraps an <see cref="OperationSession"/> (shell,
@@ -298,6 +300,17 @@ public sealed class MissionRun
         if (selected) list.Add(id);
     }
 
+    /// <summary>The moral choice of this mission, if any (taken at the report stage, never scored).</summary>
+    public Dilemma? Dilemma => Dilemmas.For(Blueprint.Id);
+    public string? Decision { get; private set; }
+
+    public bool Decide(string optionId)
+    {
+        if (!CanReport || Dilemma is null || Dilemma.Options.All(o => o.Id != optionId)) return false;
+        Decision = optionId;
+        return true;
+    }
+
     public bool IsChosen(string id) => _recommendations.Contains(id) || _techniques.Contains(id);
 
     public void SubmitReport(IEnumerable<string> recommendations, IEnumerable<string> techniques)
@@ -350,13 +363,13 @@ public sealed class MissionRun
         var ratio = max == 0 ? 0 : (double)total / max;
         var grade = OutOfScope || Burned ? "ÉCHEC" : ratio >= 0.9 ? "S" : ratio >= 0.75 ? "A" : ratio >= 0.55 ? "B" : "C";
         return new(Blueprint.Id, Seed, Guidance, lines, total, max, grade, report.HintsUsed,
-            report.WrongAttempts + wrongActions, ElapsedSeconds, recs, techs, damage, prevented, AnomalyPinned);
+            report.WrongAttempts + wrongActions, ElapsedSeconds, recs, techs, damage, prevented, AnomalyPinned, Decision);
     }
 
     // ---------- save ----------
 
     public MissionCheckpoint Checkpoint() => new(Blueprint.Id, Seed, Guidance, Stage, Operation.Checkpoint().Journal,
-        _tutorial, _actions.ToArray(), _recommendations.ToArray(), _techniques.ToArray(), ElapsedSeconds, AnomalyPinned, Noise, Burned);
+        _tutorial, _actions.ToArray(), _recommendations.ToArray(), _techniques.ToArray(), ElapsedSeconds, AnomalyPinned, Noise, Burned, Decision);
 
     public static bool TryRestore(MissionCheckpoint? checkpoint, out MissionRun? run)
     {
@@ -385,6 +398,7 @@ public sealed class MissionRun
         restored.Noise = checkpoint.Noise;
         restored.Burned = checkpoint.Burned;
         restored.Progress();
+        if (checkpoint.Decision is not null && restored.Stage == MissionStage.Rapport && !restored.Decide(checkpoint.Decision)) return false;
         if (checkpoint.Stage == MissionStage.Rapport && restored.Stage == MissionStage.Rapport)
             foreach (var id in checkpoint.Recommendations.Concat(checkpoint.Techniques))
                 if (id is not null) restored.SetReportChoice(id, true);
