@@ -1,0 +1,13 @@
+<Project Sdk="Godot.NET.Sdk/4.8.0">
+  <PropertyGroup>
+    <TargetFramework>net10.0</TargetFramework>
+    <EnableDynamicLoading>true</EnableDynamicLoading>
+    <Nullable>enable</Nullable>
+    <ImplicitUsings>enable</ImplicitUsings>
+  </PropertyGroup>
+  <ItemGroup>
+    <ProjectReference Include="../../src/Ghost.Core/Ghost.Core.csproj" />
+    <ProjectReference Include="../../src/Ghost.Mentor.Claude/Ghost.Mentor.Claude.csproj" />
+  </ItemGroup>
+  <ItemGroup><Compile Include="../Ghost.Console/CampaignStore.cs" Link="CampaignStore.cs" /></ItemGroup>
+</Project>

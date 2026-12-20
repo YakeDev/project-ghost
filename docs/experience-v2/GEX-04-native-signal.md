@@ -1,0 +1,15 @@
+# GEX-04 / GEX-05 initial — SIGNAL native experience
+2026-12-14 | Source candidate for next local player test.
+
+The existing CampaignWorkspace scene now renders three navigation contexts: HQ, OPS and workstation. HQ presents a procedural original SVG mark, mission hooks and operator dossier; OPS contains in-world transmissions for all five existing missions, objectives and an accept/resume action; workstation exposes mission-relevant icon dock, actual simulated topology, persistent next-objective access and an objectives sidebar on wide logical layouts. Narrow layouts use the existing selector. Theme uses SIGNAL dark surfaces, thin borders, cyan primary actions and system sans/monospace candidates. No eDEX-UI code or assets imported. No external shell or network.
+
+GEN-01 file reader can record an observation directly against the selected verified source using the existing campaign action boundary. Report and scoring rules, campaign mechanics, original mission resources and scenario IDs remain unchanged. The five new bilingual transmissions add context but are not new playable scenarios. The network graphic is derived from existing virtual hosts and links; service inspection uses existing controls, not live traffic. No new audio, animation, real hacking runtime or fully translated interface. The compact selector retains the catalog; this is navigation curation, not access control.
+
+Save path for this branch only: user://signal-campaign. Existing user://genesis-campaign is read only through the explicit Import my Genesis progress action; original files are not written. Import replaces the in-memory session after confirmation; Save commits to SIGNAL only. Application name and checkpoint version unchanged. Old branch and PR #4 not changed. No merge, release or hosted CI.
+
+Eight new written core checks; 233 total (225 previous +8), not executed here. Earlier 215/215 result is evidence for the previous revision only. Player completed GEN-01 with 100/100 in the prior UI, per screenshot. Native compilation, layout and SVG rendering unverified.
+
+## Test on Windows
+Save and stop the old game. Ensure git status --short is clean. Fetch, switch to design/ghost-experience-v2, pull --ff-only. Build Ghost.slnx, run tests/Ghost.Core.Checks --no-build, then build prototypes/Ghost.Desktop/Ghost.Desktop.csproj. Open the same project.godot in Godot .NET 4.8 and F5. Verify GHOST_ALPHA_READY. Import Genesis progress from HQ or Recovery only if desired. Save SIGNAL separately. Test fresh GEN-01, direct evidence capture, report, next operation, GEN-02 topology and actual events; test resize at 916x600 and 1440x900, keyboard focus, narrow layouts and save/load. If any error, preserve logs and return to prior branch without discarding local edits.
+
+Further work: richer actual scenarios and action-based outcomes, terminal world depth, interactive topology, animation/audio, responsive verification and exports. This change is a first native iteration, not final GEX-05 completion.

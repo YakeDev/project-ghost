@@ -2,6 +2,8 @@
 2026-12-14 | v0.1 | Proposition de préproduction | Genesis
 
 ## 1. Objectif et limites
+**Exception documentée (révision du 20 décembre 2026) : mentor en ligne facultatif.** Le projet `Ghost.Mentor.Claude` peut contacter l'API Claude, uniquement si le joueur définit `GHOST_MENTOR=claude` avec ses propres identifiants; il est désactivé par défaut. Il ne reçoit que la projection `MentorContext` (briefing, objectifs, commandes récentes et leur sortie, question), toutes fictives; il n'a aucun outil, ne peut pas agir sur le jeu et ne doit pas donner les réponses. `Ghost.Core` ne le référence pas; sur délai (30 s) ou erreur, `HybridMentor` retombe sur l'aide hors ligne. Conséquences pour les tests : ISO-04 (réseau) se joue mentor désactivé, et le SDK Anthropic, embarqué dans les clients, figure à l'inventaire des dépendances (SEC-10). L'exception ne modifie pas la règle pour le reste du jeu.
+
 Genesis est une simulation locale fermée; il n'est ni un outil d'intrusion ni un terminal de l'hôte. Le joueur interagit uniquement avec des données synthétiques et ressources virtuelles du mandat. La cible de fidélité technique de 96 % n'autorise aucune exception à cette frontière. Toute violation d'isolation bloque la livraison. Aucun laboratoire réel, agent IA actif ni environnement réseau n'est déployé par ce document.
 
 ## 2. Actifs et frontières de confiance

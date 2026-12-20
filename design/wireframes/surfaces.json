@@ -1,0 +1,106 @@
+[
+  {
+    "id": "UX-01",
+    "title": "Boot / Menu",
+    "action": "Continue",
+    "structure": "Title, era, local profile",
+    "content": "Continue; New operation; Archive; Settings; Quit (desktop only)",
+    "recovery": "Resume validity; confirm reset; no save -> New operation"
+  },
+  {
+    "id": "UX-02",
+    "title": "Workspace",
+    "action": "Open application",
+    "structure": "Context / dock / mission panel",
+    "content": "Active app; secondary panel; mission summary; save state",
+    "recovery": "No active mission -> Mission Board; restore panel focus"
+  },
+  {
+    "id": "UX-03",
+    "title": "Mission Board",
+    "action": "Accept operation",
+    "structure": "Available mandates / selected brief",
+    "content": "Scope; objectives; difficulty; Accept or Resume; Replay after completion",
+    "recovery": "Locked reason; confirmation; one active operation"
+  },
+  {
+    "id": "UX-04",
+    "title": "Inbox",
+    "action": "Read message",
+    "structure": "Message list / reader",
+    "content": "Sender; virtual timestamp; subject; body; linked authorized document",
+    "recovery": "Empty inbox; unread marker + text; denied reference"
+  },
+  {
+    "id": "UX-05",
+    "title": "Terminal",
+    "action": "Run command",
+    "structure": "Session header / output / prompt",
+    "content": "Virtual host and scope; history; input; Run; help; copy selection",
+    "recovery": "Empty input; unsupported command; permission denied; visible prompt"
+  },
+  {
+    "id": "UX-06",
+    "title": "File Explorer",
+    "action": "Open virtual file",
+    "structure": "Tree / file list / preview",
+    "content": "Breadcrumb; file metadata; text preview; reference to journal",
+    "recovery": "Empty folder; denied file; missing resource"
+  },
+  {
+    "id": "UX-07",
+    "title": "Network Atlas",
+    "action": "Inspect node",
+    "structure": "Topology / legend / inspector",
+    "content": "Synthetic graph; list alternative; selected host and service state",
+    "recovery": "No inventory; unavailable node; no real connection"
+  },
+  {
+    "id": "UX-08",
+    "title": "Event Viewer",
+    "action": "Inspect event",
+    "structure": "Filter / event list / detail",
+    "content": "Logical timestamp; source; event category; evidence reference",
+    "recovery": "No matches; invalid filter; unavailable source"
+  },
+  {
+    "id": "UX-09",
+    "title": "Evidence Journal",
+    "action": "Add observation",
+    "structure": "Evidence list / note editor",
+    "content": "Source ID; observation; hypothesis; note; save",
+    "recovery": "No evidence; missing reference; dirty note; save failure"
+  },
+  {
+    "id": "UX-10",
+    "title": "Report Desk",
+    "action": "Submit report",
+    "structure": "Sections / validation summary",
+    "content": "Finding; evidence; hypothesis; confidence; recommendation; submit",
+    "recovery": "Missing fields; insufficient result; preserve draft"
+  },
+  {
+    "id": "UX-11",
+    "title": "Debrief / Progression",
+    "action": "Continue",
+    "structure": "Score / objective list / progression",
+    "content": "50/30/20 breakdown; mandatory objectives; first-success XP; replay",
+    "recovery": "Insufficient -> active; no XP or unlock; no premature answers"
+  },
+  {
+    "id": "UX-12",
+    "title": "Settings / Help",
+    "action": "Apply preference",
+    "structure": "Categories / settings panel",
+    "content": "Language; terminal theme; font scale; reduced motion; audio; shortcuts",
+    "recovery": "Unsupported option; restore defaults with confirmation"
+  },
+  {
+    "id": "UX-13",
+    "title": "Recovery",
+    "action": "Recover session",
+    "structure": "Recovery status / safe actions",
+    "content": "Previous valid save; return; new session; explicit reset confirmation",
+    "recovery": "No valid save; preserve corrupt data until confirmed; no fake success"
+  }
+]

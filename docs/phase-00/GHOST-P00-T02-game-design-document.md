@@ -1,6 +1,27 @@
 # GHOST-P00-T02 — Game Design Document (GDD)
-Version 0.1 — 14 décembre 2026 — Proposition de préproduction
+Version 0.2 — 20 décembre 2026 — Révision après l'évolution du projet
 Produit : PROJECT GHOST / Genesis 0.1.0
+
+## 0. Révision du 20 décembre 2026 — état réel et décisions du créateur
+Ce document décrivait l'intention de départ (cinq missions, bureau minimal). Le projet a évolué; les points ci-dessous priment sur le reste du document en cas de contradiction.
+
+**Pourquoi ce jeu existe.** Le créateur le fait d'abord pour lui-même : un cadre privé pour apprendre et approfondir la cybersécurité en pratiquant. Il n'est pas conçu pour un public ni pour une publication; tout choix se juge à l'aune de cet usage personnel.
+
+**Ce qui existe maintenant (au-delà du périmètre initial).**
+- Huit opérations OP-01 à OP-08, à dominante défensive (détection, analyse de journaux, SIEM, règles de type Sigma, repères MITRE ATT&CK), avec choix moraux, certifications internes, Garde de nuit et Chasse.
+- Un shell simulé étendu (chaînage, redirections, plus de 40 outils Unix), sur un système de fichiers virtuel.
+- GHOST OS : un poste de travail simulé complet (micrologiciel, installation, connexion, verrouillage, bureau à fenêtres, intranet, bloc-notes, gestionnaire de tâches).
+- Une application « Cours » (20 fiches de référence liées aux opérations, avec quiz et commandes à essayer dans le terminal).
+- Un fil narratif (The Invisible War : Echo, MIRA, SAM, NULL) et des mondes générés à partir d'une graine, reproductibles.
+- Un mentor en ligne facultatif (voir T06 §1).
+
+**Décision 1 — le poste est assumé comme un vrai poste simulé.** La règle « ne pas prétendre être un vrai système d'exploitation » est abandonnée. GHOST OS imite un poste réel pour l'immersion. La frontière qui demeure : il reste une simulation fermée, sans lien avec l'hôte ni avec un réseau réel.
+
+**Décision 2 — les cours sont de la documentation de référence dans le jeu, pas un LMS.** L'application « Cours » de GHOST OS est la bibliothèque de l'analyste : des fiches courtes (« auth.log et SSH », « Filtrer : grep, cut, sort »…), chacune rattachée aux opérations où elle sert (« utile pour OP-01, OP-05 »), avec quiz et commandes à essayer dans le terminal. Elle existe pour que le créateur approfondisse les notions de cybersécurité rencontrées en jouant. La règle « ne pas transformer le jeu en LMS » reste valable : le jeu est conduit par les opérations, pas par un parcours de formation; aucune gestion d'utilisateurs, aucun suivi externe, aucune progression imposée par les cours.
+
+**Langue.** Le texte du jeu est en français (la §7 initiale prévoyait l'anglais avec aide française); identifiants et commandes restent inchangés.
+
+**Hors périmètre inchangé.** Pas de multijoueur, de compte distant, d'accès au shell hôte ni de réseau réel. Les sections 5 et 7 ci-dessous décrivent la version initiale; la campagne en vigueur est celle des huit opérations.
 
 ## 1. Vision et public
 Jeu solo privé, hors ligne par défaut, où le joueur incarne un opérateur de cybersécurité indépendant dans un univers fictif. La promesse : le plaisir d'explorer, de raisonner et de comprendre des systèmes qui répondent de façon cohérente. Le joueur progresse par la compétence, pas par des pouvoirs magiques. Windows en premier; Android après validation du prototype et de l'ergonomie tactile.
@@ -28,7 +49,7 @@ Une mission peut être rejouée; les indices ne sont pas obligatoires. Pas de co
 | Missions | Cinq scénarios scénarisés, validation par règles | Campagnes, CTF isolés, génération sous contraintes |
 | Progression | XP, rang, historique, compétences vérifiées | Spécialisations et certifications fictives |
 | Économie | Crédits symboliques gagnés, sans dépense nécessaire | Matériel virtuel et budget de laboratoire |
-| IA | Echo scripté; aucune dépendance à un LLM | Agents locaux à permissions minimales |
+| IA | Echo scripté (règles hors ligne); mentor en ligne facultatif, désactivé par défaut (T06 §1); aucune dépendance obligatoire à un LLM | Agents locaux à permissions minimales |
 | Époques | 2026 | 2030, 2035, 2040, 2050 |
 Le moteur, pas l'IA, détermine l'état et les résultats. Le terminal ne transmet jamais les entrées au shell hôte; aucune connexion arbitraire ni accès à des données réelles.
 
@@ -49,7 +70,7 @@ Barème provisoire par mission : objectifs 50, qualité des preuves 30, rapport 
 Rapport : constat, preuves référencées, hypothèse, niveau de confiance, recommandation. Les critères déterministes portent sur champs et références, pas sur l'éloquence d'un texte.
 
 ## 7. UX et direction artistique provisoire
-Interface principale en anglais avec aide française optionnelle, vocabulaire technique authentique, contraste lisible, hiérarchie claire, raccourcis clavier, zoom de texte. Direction Quiet Intelligence pour le bureau et Ghost Terminal pour le terminal, conformément à T07 §10 approuvé; thèmes secondaires à prototyper, police monospace finale à tester. Pas d'effet visuel qui gêne la lecture. Ne pas prétendre être un vrai système d'exploitation. Indicateur permanent de contexte simulé, périmètre et état de mission. Windows : fenêtres adaptatives et clavier/souris. Android : panneaux empilables, clavier virtuel, navigation tactile; pas de simple réduction du bureau Windows. Tests sur téléphone et tablette. Aucun mockup final dans ce GDD.
+Interface principale en anglais avec aide française optionnelle, vocabulaire technique authentique, contraste lisible, hiérarchie claire, raccourcis clavier, zoom de texte. Direction Quiet Intelligence pour le bureau et Ghost Terminal pour le terminal, conformément à T07 §10 approuvé; thèmes secondaires à prototyper, police monospace finale à tester. Pas d'effet visuel qui gêne la lecture. Le poste GHOST OS est assumé comme un poste simulé complet (révision §0, décision 1); il ne donne jamais accès à l'hôte. Indicateur permanent de contexte simulé, périmètre et état de mission. Windows : fenêtres adaptatives et clavier/souris. Android : panneaux empilables, clavier virtuel, navigation tactile; pas de simple réduction du bureau Windows. Tests sur téléphone et tablette. Aucun mockup final dans ce GDD.
 
 ## 8. Persistance et contenu
 Sauvegarde locale versionnée : profil, mission active, état du monde, événements, preuves, progression et paramètres. Sauvegarde automatique après changement significatif, validation du format, reprise et reset par mission. Pas de stockage de secrets réels; contenu synthétique. Une graine et une version de scénario rendent les tests reproductibles. Séparer état du monde, contenu narratif, règles du moteur et interface; format de scénario à spécifier en P00-T05.

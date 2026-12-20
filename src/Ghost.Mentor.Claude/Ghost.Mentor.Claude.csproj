@@ -1,0 +1,13 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <!-- Optional online mentor. Ghost.Core never references this project: the game builds and plays without it. -->
+  <PropertyGroup>
+    <TargetFramework>net10.0</TargetFramework>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <Nullable>enable</Nullable>
+    <TreatWarningsAsErrors>true</TreatWarningsAsErrors>
+  </PropertyGroup>
+  <ItemGroup>
+    <PackageReference Include="Anthropic" Version="13.23.0" />
+  </ItemGroup>
+  <ItemGroup><ProjectReference Include="../Ghost.Core/Ghost.Core.csproj" /></ItemGroup>
+</Project>
