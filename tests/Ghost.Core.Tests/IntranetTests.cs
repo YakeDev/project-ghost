@@ -38,4 +38,23 @@ public class IntranetTests
         var huge = new OperatorProfile { Notes = new string('x', OperatorProfile.MaxNotes + 10) };
         Assert.Equal(OperatorProfile.MaxNotes, OperatorProfile.Deserialize(huge.Serialize()).Notes.Length);
     }
+
+    [Fact]
+    public void EveryLinkOfEveryPageLeadsToARealPage()
+    {
+        // A finished profile shows the most pages and links.
+        var p = new OperatorProfile();
+        foreach (var d in MissionCatalog.All) p.Missions[d.Id] = new MissionRecord { Runs = 1, Completions = 1, LastSeed = 3 };
+        var seen = new HashSet<string>();
+        var queue = new Queue<string>(Intranet.Navigation.Select(l => l.Address));
+        while (queue.Count > 0)
+        {
+            var address = queue.Dequeue();
+            if (!seen.Add(address)) continue;
+            var page = Intranet.Open(address, p);
+            Assert.False(page.Title.Contains("introuvable", StringComparison.OrdinalIgnoreCase), address);
+            foreach (var link in page.Links) queue.Enqueue(link.Address);
+        }
+        Assert.True(seen.Count > 6);
+    }
 }

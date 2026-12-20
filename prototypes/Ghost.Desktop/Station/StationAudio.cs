@@ -14,7 +14,7 @@ public static class StationAudio
     private const int Rate = 22050;
     private static Node? _host;
     private static StationSettings _settings = new();
-    private static readonly Dictionary<Cue, AudioStreamWav> Sounds = new();
+    private static readonly Dictionary<(string, Cue), AudioStreamWav> Sounds = new();
     private static readonly List<AudioStreamPlayer> Voices = new();
     private static AudioStreamPlayer? _ambience;
     private static AudioStreamGeneratorPlayback? _playback;
@@ -57,7 +57,8 @@ public static class StationAudio
     public static void Play(Cue cue)
     {
         if (!Enabled || _settings.Muted || Voices.Count == 0) return;
-        if (!Sounds.TryGetValue(cue, out var sound)) Sounds[cue] = sound = Synthesize(cue);
+        var theme = _settings.SoundTheme;
+        if (!Sounds.TryGetValue((theme, cue), out var sound)) Sounds[(theme, cue)] = sound = Synthesize(cue, theme);
         var voice = Voices.FirstOrDefault(v => !v.Playing) ?? Voices[0];
         voice.Stream = sound;
         voice.PitchScale = cue == Cue.Key ? 0.9f + (float)Random.NextDouble() * 0.2f : 1f;
@@ -82,7 +83,8 @@ public static class StationAudio
         if (_phaseA > 1e6) { _phaseA = _phaseB = _phaseC = 0; }
     }
 
-    private static AudioStreamWav Synthesize(Cue cue)
+    /// <summary>Synthesizes a cue in a sound theme: Classique as designed, Doux rounder and lower, Rétro square and higher.</summary>
+    private static AudioStreamWav Synthesize(Cue cue, string theme = "Classique")
     {
         // (frequency, duration in seconds, waveform: 0 sine, 1 square, 2 noise)
         (double F, double D, int W)[] notes = cue switch
@@ -96,6 +98,12 @@ public static class StationAudio
             Cue.Boot => new[] { (110.0, 0.25, 0), (220.0, 0.2, 0), (440.0, 0.35, 0) },
             Cue.Open => new[] { (440.0, 0.04, 0), (880.0, 0.05, 0) },
             _ => new[] { (740.0, 0.05, 0), (1110.0, 0.08, 0) }
+        };
+        notes = theme switch
+        {
+            "Doux" => notes.Select(n => (n.F * 0.75, n.D * 1.3, n.W == 2 ? 2 : 0)).ToArray(),
+            "Rétro" => notes.Select(n => (n.F * 1.25, n.D, n.W == 2 ? 2 : 1)).ToArray(),
+            _ => notes,
         };
         var total = notes.Sum(n => (int)(n.D * Rate));
         var pcm = new byte[total * 2];
@@ -113,7 +121,7 @@ public static class StationAudio
                     2 => Random.NextDouble() * 2 - 1,
                     _ => Math.Sin(2 * Math.PI * f * t)
                 };
-                var sample = (short)(wave * env * 9000);
+                var sample = (short)(wave * env * (theme == "Doux" ? 6500 : 9000));
                 pcm[(offset + j) * 2] = (byte)(sample & 255);
                 pcm[(offset + j) * 2 + 1] = (byte)((sample >> 8) & 255);
             }

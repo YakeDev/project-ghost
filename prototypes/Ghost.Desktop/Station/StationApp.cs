@@ -26,7 +26,7 @@ public partial class StationApp : Control
     public override void _Ready()
     {
         var args = OS.GetCmdlineUserArgs();
-        Sandbox = args.Contains("--station-selftest") || args.Any(a => a.StartsWith("--shot=", StringComparison.Ordinal));
+        Sandbox = args.Contains("--station-selftest") || args.Contains("--window-audit") || args.Any(a => a.StartsWith("--shot=", StringComparison.Ordinal));
         _noSave = Sandbox;
         Profile = Sandbox ? new OperatorProfile { Onboarded = true } : LoadProfile();
         StationTheme.BaseSize = Profile.Settings.FontSize;
@@ -45,6 +45,7 @@ public partial class StationApp : Control
         StationAudio.Attach(this, Profile.Settings);
 
         if (args.Contains("--station-selftest")) { SelfTest(); return; }
+        if (args.Contains("--window-audit")) { WindowAudit(); return; }
         var shot = args.FirstOrDefault(a => a.StartsWith("--shot=", StringComparison.Ordinal));
         if (shot is not null) { Screenshot(shot["--shot=".Length..], args.FirstOrDefault(a => a.StartsWith("--scene=", StringComparison.Ordinal))?["--scene=".Length..] ?? "hub"); return; }
         if (args.Contains("--station-hub")) { ShowHub(); }
@@ -205,6 +206,8 @@ public partial class StationApp : Control
                 ["done"] = false, ["unlocked"] = true, ["active"] = false, ["finale"] = true,
                 ["objective"] = "Ton propre poste est visé : ouvre le Terminal, tape « enquete », puis prouve et neutralise.",
                 ["tint"] = Color.FromHtml(SystemProgress.CurrentAmbience(Profile).Tint),
+                ["background"] = SettingsView.BackgroundPath(SystemProgress.CurrentBackground(Profile).Id),
+                ["user"] = string.IsNullOrEmpty(Profile.Callsign) ? "Opérateur" : Profile.Callsign,
                 ["version"] = Profile.OsVersion,
                 ["mission"] = new Godot.Collections.Dictionary
                 {
@@ -221,6 +224,8 @@ public partial class StationApp : Control
             ["active"] = Profile.Active is not null,
             ["objective"] = NextStep(),
             ["tint"] = Color.FromHtml(SystemProgress.CurrentAmbience(Profile).Tint),
+            ["background"] = SettingsView.BackgroundPath(SystemProgress.CurrentBackground(Profile).Id),
+            ["user"] = string.IsNullOrEmpty(Profile.Callsign) ? "Opérateur" : Profile.Callsign,
             ["version"] = Profile.OsVersion,
             ["mission"] = new Godot.Collections.Dictionary
             {
@@ -271,7 +276,8 @@ public partial class StationApp : Control
                 case "board" when Profile.Completed("OP-01"): Show(new BoardScreen(this, ShowDesktop)); break;
                 case "rules" when Profile.Completed("OP-01"): Show(new RulesScreen(this, ShowDesktop)); break;
                 case "lab" when Profile.Completed("OP-01"): OpenLab(); break;
-                case "settings": OpenSettings(); break;
+                case "settings": OpenSettingsWindow(); break;
+                case "wallpaper": OpenSettingsWindow("Personnalisation"); break;
                 case "lock": Lock(); break;
                 case "restart": Restart(); break;
                 case "shutdown": ShutDown(); break;
@@ -349,6 +355,7 @@ public partial class StationApp : Control
                 terminal.Print($"GHOST/OS {Profile.OsVersion} · ghsh 1.4 · tape « aide » ou « cat LISEZMOI.txt ». Ce terminal est simulé : rien ne sort du poste.", Faint);
                 return terminal;
             case "Bloc-notes": return new NotepadView(this);
+            case "Paramètres": return new SettingsView(this);
             case "Cours": return new CoursesView(this);
             case "Fichiers": return new EvidenceExplorerView(this, CurrentCase());
             case "SIEM": return new SiemView(CurrentCase());
@@ -359,13 +366,20 @@ public partial class StationApp : Control
         }
     }
 
+    private const ulong TrainingSeed = 424242;
+
     /// <summary>The evidence the investigation tools show: the mission in progress, else the last case closed.</summary>
     public CaseFiles? CurrentCase()
     {
         if (MissionRun.TryRestore(Profile.Active, out var run) && run is not null)
             return new CaseFiles(run.Blueprint.Code, run.Blueprint.Title, run.Blueprint.Scenario.Files);
         var last = MissionCatalog.All.LastOrDefault(d => Profile.Completed(d.Id));
-        if (last is null) return null;
+        if (last is null)
+        {
+            // Before the first mission the tools are not empty: a training case with other addresses and accounts than the real night.
+            var sample = NightShiftMission.Instance.Build(TrainingSeed);
+            return new CaseFiles("ENTR", "Dossier d'entraînement", sample.Scenario.Files);
+        }
         var seed = Profile.Missions.TryGetValue(last.Id, out var record) && record.LastSeed > 0 ? record.LastSeed : 1UL;
         var blueprint = last.Build(seed);
         return new CaseFiles(blueprint.Code, blueprint.Title, blueprint.Scenario.Files);
@@ -394,6 +408,15 @@ public partial class StationApp : Control
     }
 
     private bool FinaleActive => Finale.Active && Profile.Active is null;
+
+    /// <summary>Opens the Paramètres application on the desktop (a section, if given); elsewhere the settings panel.</summary>
+    public void OpenSettingsWindow(string? section = null)
+    {
+        if (!DesktopAlive) { OpenSettings(); return; }
+        _desktop!.Call("open_window", "Paramètres");
+        if (section is not null && _desktop.Get("windows").AsGodotDictionary()["Paramètres"].AsGodotObject() is Node w && w.Get("content").AsGodotObject() is SettingsView view)
+            view.Open(section);
+    }
 
     /// <summary>Puts a course's command on the desktop terminal's line, ready to run.</summary>
     public void TryInTerminal(string command)
@@ -686,6 +709,25 @@ public partial class StationApp : Control
                 _desktop.Call("open_window", "Bloc-notes");
                 _desktop.Call("open_window", "Tâches");
                 _desktop.Call("notify", "Certification obtenue", "T1 · Trieur d'alertes", "Missions", 30.0);
+            }
+        }
+        else if (scene is "desktop-parametres" or "desktop-plein-ecran" or "desktop-alerte" or "desktop-menu")
+        {
+            Profile.Callsign = "KERA-7";
+            if (scene == "desktop-parametres") { Profile.Settings.Background = "grille"; }
+            ShowDesktop();
+            await ToSignal(GetTree(), SceneTree.SignalName.ProcessFrame);
+            if (scene == "desktop-parametres") OpenSettingsWindow("Personnalisation");
+            if (scene == "desktop-plein-ecran")
+            {
+                _desktop!.Call("open_window", "Cours");
+                _desktop.Call("toggle_fullscreen", "Cours");
+            }
+            if (scene == "desktop-alerte") _desktop!.Call("_raise", "Terminal");
+            if (scene == "desktop-alerte") (_desktop!.Get("windows").AsGodotDictionary()["Terminal"].AsGodotObject() as Node)?.Call("toggle_maximize");
+            if (scene == "desktop-menu")
+            {
+                _desktop!.Call("_desk_input", new InputEventMouseButton { ButtonIndex = MouseButton.Right, Pressed = true, Position = new Vector2(700, 300), GlobalPosition = new Vector2(700, 340) });
             }
         }
         else if (scene == "desktop-cours")

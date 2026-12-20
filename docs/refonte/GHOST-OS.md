@@ -92,3 +92,25 @@ Branche `claude/ghost-os-cours`, sur #38. Appli **Cours** (icône sur le bureau,
 `CoursesTests` vérifie que chaque leçon est complète, que chaque commande « À essayer » fonctionne vraiment dans le terminal du poste et que chaque mission a ses leçons.
 
 ![Cours](captures/pc-desktop-cours-1366.png)
+
+## Audit des fenêtres et personnalisation
+
+Un audit automatique (`-- --window-audit`, lancé par `scripts/verify.sh` et par la CI) ouvre chaque application du bureau et chaque écran de mission, puis clique **avec la souris**, comme un joueur, sur Réduire, l'entrée de la barre des tâches, Agrandir, Restaurer, Plein écran et Fermer. Il échoue si un autre élément recouvre le bouton visé. Il vérifie aussi le clic droit « Changer le fond d'écran », un fond, une ambiance et chaque section des Paramètres. Il passe en 1280 × 720, 1366 × 768 et 1920 × 1080.
+
+Corrections trouvées par l'audit :
+- La carte « Alerte critique » se trouvait en haut à droite et couvrait les boutons d'une fenêtre agrandie. Elle s'affiche maintenant en bas à droite, au-dessus du bandeau, et se range dans la cloche après 25 s.
+- **Plein écran** : un quatrième bouton dans la barre de titre, ou F11. La fenêtre couvre tout l'écran, barre du haut et bandeau compris. Échap, F11 ou le même bouton ramènent au bureau. Agrandir remplit toujours l'espace de travail.
+- Dans les fenêtres de mission, les boutons « Fermer » et « Hub » en double ont disparu. La croix ferme, et un retour éventuel dit où il mène (« ‹ Missions », « ‹ Labo libre »).
+
+**Paramètres** est maintenant une vraie application. On l'ouvre depuis le menu Applications, depuis le menu de session ou par un clic droit sur le bureau. Elle a six sections :
+- Personnalisation : 8 fonds d'écran originaux (5 dès le départ, 3 avec les mises à jour 4.4, 4.5 et 5.0) et 4 ambiances (Nuit et Aube dès le départ). Un élément verrouillé dit quelle mise à jour l'apporte.
+- Son : volume, ambiance sonore et 3 thèmes sonores (Classique, Doux, puis Rétro avec la 4.4).
+- Affichage, Accompagnement, Session (délai de verrouillage, indicatif, verrouiller, redémarrer, éteindre) et Système (mises à jour, réinitialisation).
+
+Le clic droit sur le bureau ouvre un menu : Changer le fond d'écran, Paramètres, Ouvrir un terminal, Ranger les fenêtres, Réduire toutes les fenêtres.
+
+Avant la première mission, Fichiers, SIEM et Réseau ouvrent un **dossier d'entraînement** au lieu d'une fenêtre vide. Ses adresses et ses comptes diffèrent de la vraie nuit d'OP-01.
+
+Les anciennes sauvegardes restent valides : `Background` et `SoundTheme` prennent leur valeur par défaut, et une valeur inconnue est remplacée.
+
+Captures : `pc-parametres.png`, `pc-plein-ecran.png`, `pc-clic-droit.png`, `pc-alerte.png`.
