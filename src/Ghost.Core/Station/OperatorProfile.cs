@@ -27,6 +27,10 @@ public sealed class StationSettings
     public bool Ambience { get; set; } = true;
     public int FontSize { get; set; } = 16;
     public bool ReducedMotion { get; set; }
+    /// <summary>Keyboard layout chosen at installation (shown in the settings; the simulation does not remap keys).</summary>
+    public string Keyboard { get; set; } = "AZERTY (France)";
+    /// <summary>Minutes without input before the desktop locks; 0 never locks.</summary>
+    public int LockAfterMinutes { get; set; } = 10;
 }
 
 /// <summary>
@@ -143,6 +147,8 @@ public sealed class OperatorProfile
         Settings ??= new StationSettings();
         Settings.Volume = double.IsFinite(Settings.Volume) ? Math.Clamp(Settings.Volume, 0, 1) : 0.7;
         Settings.FontSize = Math.Clamp(Settings.FontSize, 14, 24);
+        Settings.Keyboard = Settings.Keyboard is { Length: > 0 and <= 40 } ? Settings.Keyboard : "AZERTY (France)";
+        Settings.LockAfterMinutes = Math.Clamp(Settings.LockAfterMinutes, 0, 120);
         Board = (Board ?? new()).Where(b => b is { Length: <= 32 }).Distinct().Take(MaxEntries).ToList();
         Rules = (Rules ?? new()).Where(r => r is not null && DetectionRule.IsValid(r)).Take(32).ToList();
         Reputation = new Dictionary<string, int>((Reputation ?? new()).Where(p => p.Key is { Length: <= 32 })

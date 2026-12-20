@@ -16,6 +16,8 @@ var mission := {"code":"OP-01","title":"Night Shift","client":"Kivu Systems","si
 var active := false
 var muted := false
 var level := "Recrue"
+## The operator's callsign, shown in the top bar.
+var user := "Opérateur"
 var px := 16
 ## Next step written by the station from the profile; empty falls back to a generic hint.
 var objective := ""
@@ -124,7 +126,7 @@ func _panel() -> void:
 	clock = S.text(Time.get_time_string_from_system().left(5),16)
 	line.add_child(clock)
 	line.add_child(S.text("│",16,S.MUTED))
-	profile = S.button("Kay",func(): requested.emit("settings"))
+	profile = S.button(user,_toggle_power)
 	profile.tooltip_text = "Réglages · "+level
 	profile.icon = _badge(S.AMBER)
 	line.add_child(profile)
@@ -204,6 +206,38 @@ func _menu() -> void:
 	col.add_child(S.button("Réglages",_go.bind("settings")))
 	col.add_child(S.button("Ranger les fenêtres",_arrange))
 	menu.hide()
+	_power_menu()
+
+var power: PanelContainer
+
+## The session menu under the operator's name: lock, restart, shut down, like any computer.
+func _power_menu() -> void:
+	power = S.surface(8)
+	add_child(power)
+	power.name = "Session"
+	power.custom_minimum_size.x = 230
+	var col := S.column(3)
+	power.add_child(col)
+	col.add_child(S.text(user+" · "+level,14,S.MUTED))
+	col.add_child(HSeparator.new())
+	for item in [["Réglages","settings"],["Verrouiller","lock"],["Redémarrer","restart"],["Éteindre","shutdown"]]:
+		var b := S.button(item[0],_go_power.bind(item[1]))
+		b.name = item[1]
+		b.alignment = HORIZONTAL_ALIGNMENT_LEFT
+		col.add_child(b)
+	power.hide()
+
+func _go_power(route: String) -> void:
+	power.hide()
+	requested.emit(route)
+
+func _toggle_power() -> void:
+	menu.hide()
+	power.visible = not power.visible
+	if power.visible:
+		power.reset_size()
+		power.position = Vector2(size.x-power.size.x-8,44)
+		power.get_child(0).get_child(2).grab_focus()
 
 func _go(route: String) -> void:
 	menu.hide()
@@ -218,6 +252,7 @@ func _launch(key: String) -> void:
 		_: open_window(key)
 
 func _toggle_menu() -> void:
+	power.hide()
 	menu.visible = not menu.visible
 	if menu.visible: menu.get_child(0).get_child(0).grab_focus()
 

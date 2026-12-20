@@ -56,7 +56,75 @@ public partial class StationApp : Control
     public override void _Process(double delta)
     {
         StationAudio.Pump();
+        // Like a real workstation, the session locks after a while without input. Missions are saved first.
+        var minutes = Profile.Settings.LockAfterMinutes;
+        if (minutes > 0 && DesktopAlive && _lock is null && !Sandbox && (_idle += delta) > minutes * 60) Lock();
         if (_toast.Visible && (_toastTime -= delta) <= 0) _toast.Visible = false;
+    }
+
+    private double _idle;
+    private SessionScreen? _lock;
+
+    public override void _Input(InputEvent e)
+    {
+        if (e is InputEventKey or InputEventMouseButton) _idle = 0;
+    }
+
+    /// <summary>Locks the session: the desktop stays as it is behind the lock screen.</summary>
+    public void Lock()
+    {
+        if (_lock is not null) return;
+        foreach (var app in _apps.Values) if (app is Workstation ws && IsInstanceValid(ws)) ws.Pause();
+        Save();
+        _lock = new SessionScreen(this, locked: true, Unlock);
+        AddChild(_lock);
+        _lock.SetAnchorsAndOffsetsPreset(LayoutPreset.FullRect);
+        StationAudio.Play(Cue.Open);
+    }
+
+    public bool Locked => _lock is not null;
+
+    private void Unlock()
+    {
+        _lock?.QueueFree();
+        _lock = null;
+        _idle = 0;
+    }
+
+    /// <summary>Restarts the station: everything is saved, then the firmware and the boot log run again.</summary>
+    public void Restart()
+    {
+        foreach (var app in _apps.Values) if (app is Workstation ws && IsInstanceValid(ws)) ws.Pause();
+        if (_screen is Workstation current) current.Pause();
+        Save();
+        Unlock();
+        CloseOverlay();
+        _desktopSession.Clear();
+        Show(new BootScreen(this));
+    }
+
+    /// <summary>Saves everything and quits, after a short shutdown screen.</summary>
+    public async void ShutDown()
+    {
+        foreach (var app in _apps.Values) if (app is Workstation ws && IsInstanceValid(ws)) ws.Pause();
+        if (_screen is Workstation current) current.Pause();
+        Save();
+        Unlock();
+        CloseOverlay();
+        var off = new ColorRect { Color = new Color(0.01f, 0.015f, 0.025f) };
+        AddChild(off);
+        off.SetAnchorsAndOffsetsPreset(LayoutPreset.FullRect);
+        var center = new CenterContainer();
+        off.AddChild(center);
+        center.SetAnchorsAndOffsetsPreset(LayoutPreset.FullRect);
+        var col = new VBoxContainer();
+        center.AddChild(col);
+        foreach (var line in new[] { "Enregistrement de ta progression… fait.", "Arrêt des services…", "GHOST/OS s'éteint. À bientôt, opérateur." })
+            col.AddChild(Text(line, Body, Muted, wrap: false));
+        StationAudio.Play(Cue.Confirm);
+        if (Sandbox) return;
+        await ToSignal(GetTree().CreateTimer(1.4), SceneTreeTimer.SignalName.Timeout);
+        GetTree().Quit();
     }
 
     public override void _UnhandledKeyInput(InputEvent e)
@@ -161,6 +229,7 @@ public partial class StationApp : Control
         desktop.Set("muted", Profile.Settings.Muted);
         desktop.Set("px", Profile.Settings.FontSize);
         desktop.Set("calm", Profile.Settings.ReducedMotion);
+        desktop.Set("user", string.IsNullOrEmpty(Profile.Callsign) ? "Opérateur" : Profile.Callsign);
         desktop.Connect("requested", Callable.From<string>(route =>
         {
             if (_screen != desktop || _overlay is not null) return;
@@ -184,6 +253,9 @@ public partial class StationApp : Control
                 case "rules" when Profile.Completed("OP-01"): Show(new RulesScreen(this, ShowDesktop)); break;
                 case "lab" when Profile.Completed("OP-01"): OpenLab(); break;
                 case "settings": OpenSettings(); break;
+                case "lock": Lock(); break;
+                case "restart": Restart(); break;
+                case "shutdown": ShutDown(); break;
                 case "sound":
                     Profile.Settings.Muted = !Profile.Settings.Muted;
                     StationAudio.Apply(Profile.Settings);
@@ -402,12 +474,20 @@ public partial class StationApp : Control
         var run = new MissionRun(definition, 20261219, Profile.Guidance);
         var f = run.Blueprint.Scenario.Facts;
         var first = run.Blueprint.Actions[0];
-        if (scene is "boot-choix" or "boot-retour")
+        if (scene is "boot-choix" or "boot-retour" or "login" || scene.StartsWith("install-"))
         {
-            Profile.Onboarded = scene == "boot-retour";
+            Profile.Onboarded = scene is "boot-retour" or "login";
+            Profile.Callsign = "KERA-7";
             var boot = new BootScreen(this);
             Show(boot);
             boot.Finish();
+            if (!Profile.Onboarded) boot.ShowStep(scene == "boot-choix" ? 4 : scene[^1] - '0');
+        }
+        else if (scene == "lock")
+        {
+            Profile.Callsign = "KERA-7";
+            ShowDesktop();
+            Lock();
         }
         else if (scene.StartsWith("boot")) Show(new BootScreen(this));
         else if (scene.StartsWith("replay")) Show(new ReplayScreen(this, run.Blueprint, ShowHub, scene.Length > 6 ? scene[6] - '0' : 0));
@@ -469,7 +549,7 @@ public partial class StationApp : Control
                 ? run.Blueprint.Tutorial[Math.Min(2, run.Blueprint.Tutorial.Count - 1)].Example
                 : run.Blueprint.ExpertCommands[0].Replace("<adresse>", run.Blueprint.Scenario.Objectives[0].Expected).Replace("<domaine>", run.Blueprint.Scenario.Objectives[0].Expected));
         }
-        for (var i = 0; i < (scene.StartsWith("boot") ? 400 : 40); i++) await ToSignal(GetTree(), SceneTree.SignalName.ProcessFrame);
+        for (var i = 0; i < (scene.StartsWith("boot") ? 400 : scene == "install-5" ? 150 : 40); i++) await ToSignal(GetTree(), SceneTree.SignalName.ProcessFrame);
         GetViewport().GetTexture().GetImage().SavePng(path);
         GD.Print("GHOST_SHOT " + path);
         GetTree().Quit();
@@ -493,8 +573,30 @@ public partial class StationApp : Control
             if (GetViewport().GuiGetFocusOwner() is not Button focused ||
                 !boot.IsAncestorOf(focused) || !focused.IsVisibleInTree() ||
                 !boot.GetGlobalRect().Encloses(focused.GetGlobalRect()))
-                failures.Add(returning ? "continue button off screen" : "first guidance choice off screen");
+                failures.Add(returning ? "login button off screen" : "installer button off screen");
+            if (returning) continue;
+            // Walk the installer like a player: language, keyboard, disk, account, help level, copy, restart, login.
+            for (var page = 0; page < 12 && !Profile.Onboarded; page++)
+            {
+                if (boot.CallsignField is { } field) { field.Text = "kera-7"; field.EmitSignal(LineEdit.SignalName.TextChanged, field.Text); }
+                if (boot.Primary is not { } next || !next.IsVisibleInTree() || next.Disabled) { boot.Finish(); }
+                else next.EmitSignal(BaseButton.SignalName.Pressed);
+                for (var i = 0; i < 3; i++) await ToSignal(GetTree(), SceneTree.SignalName.ProcessFrame);
+            }
+            if (!Profile.Onboarded || Profile.Callsign != "KERA-7" || Profile.Guidance != GuidanceLevel.Recrue)
+                failures.Add($"installer did not create the account ({Profile.Callsign}, {Profile.Guidance}, {Profile.Onboarded})");
+            boot.Primary?.EmitSignal(BaseButton.SignalName.Pressed);
+            boot.Finish();
+            await ToSignal(GetTree(), SceneTree.SignalName.ProcessFrame);
+            if (boot.Primary?.Text.Contains("Ouvrir la session") != true) failures.Add("restart did not reach the login screen");
         }
+        ShowDesktop();
+        await ToSignal(GetTree(), SceneTree.SignalName.ProcessFrame);
+        Lock();
+        await ToSignal(GetTree(), SceneTree.SignalName.ProcessFrame);
+        if (!Locked || !DesktopAlive) failures.Add("lock screen hid or closed the desktop");
+        Unlock();
+        if (Locked) failures.Add("unlock kept the lock screen");
         ShowDesktop();
         for (var i = 0; i < 4; i++) await ToSignal(GetTree(), SceneTree.SignalName.ProcessFrame);
         if (_desktop?.FindChild("OpenAlert", true, false) is Button openAlert && openAlert.IsVisibleInTree())
