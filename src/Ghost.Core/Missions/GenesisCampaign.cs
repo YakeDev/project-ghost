@@ -103,9 +103,9 @@ public sealed class GenesisCampaign
         if (_actions.Count >= MaxActions) return Fail("Campaign journal capacity reached.");
         if (action.Kind is CampaignActionKind.InspectContract or CampaignActionKind.ResolveContract)
         {
-            var result = SideContracts.Validate(action, Missions(), _actions);
-            if (result.Success) _actions.Add(action);
-            return result;
+            var contractResult = SideContracts.Validate(action, Missions(), _actions);
+            if (contractResult.Success) _actions.Add(action);
+            return contractResult;
         }
         if (action.Kind == CampaignActionKind.ReadMessage)
         {
