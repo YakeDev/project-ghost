@@ -34,6 +34,7 @@ const ICONS = {
 	"close": '<path d="M5 5l14 14M5 19L19 5"/>',
 	"Bloc-notes": '<g stroke="#ffcd75" stroke-width="1.8"><path fill="#ffcd7522" d="M5 2.5h10l4 4v15H5z"/><path d="M8 10h8M8 14h8M8 18h5"/></g>',
 	"Tâches": '<g stroke="#61e5dc" stroke-width="1.8"><rect x="2" y="3" width="20" height="18" rx="2" fill="#61e5dc22"/><path d="M5 16l4-5 3 3 5-7 2 3"/></g>',
+	"Cours": '<g stroke="#ffcd75" stroke-width="1.8"><path fill="#ffcd7522" d="M2 4.5q5-1.5 10 1.5 5-3 10-1.5v15q-5-1.5-10 1.5-5-3-10-1.5z"/><path d="M12 6v15"/></g>',
 	"SIEM": '<g stroke="#ffb44d" stroke-width="1.8"><rect x="2" y="3" width="20" height="18" rx="2" fill="#ffb44d22"/><path d="M5 17V12m4 5V8m4 9v-6m4 6V6"/></g>',
 	"Réseau": '<g stroke="#61e5dc" stroke-width="1.8"><circle cx="5" cy="12" r="2.5" fill="#61e5dc22"/><circle cx="19" cy="5" r="2.5" fill="#61e5dc22"/><circle cx="19" cy="19" r="2.5" fill="#61e5dc22"/><path d="M7.3 11l9.4-5M7.3 13l9.4 5"/></g>',
 	"Intranet": '<g stroke="#c491ff" stroke-width="1.8"><circle cx="12" cy="12" r="9.5" fill="#c491ff22"/><path d="M2.5 12h19M12 2.5q-5 9.5 0 19m0-19q5 9.5 0 19"/></g>'

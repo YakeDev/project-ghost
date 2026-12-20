@@ -349,6 +349,7 @@ public partial class StationApp : Control
                 terminal.Print($"GHOST/OS {Profile.OsVersion} · ghsh 1.4 · tape « aide » ou « cat LISEZMOI.txt ». Ce terminal est simulé : rien ne sort du poste.", Faint);
                 return terminal;
             case "Bloc-notes": return new NotepadView(this);
+            case "Cours": return new CoursesView(this);
             case "Fichiers": return new EvidenceExplorerView(this, CurrentCase());
             case "SIEM": return new SiemView(CurrentCase());
             case "Réseau": return new CaptureView(CurrentCase());
@@ -394,6 +395,18 @@ public partial class StationApp : Control
 
     private bool FinaleActive => Finale.Active && Profile.Active is null;
 
+    /// <summary>Puts a course's command on the desktop terminal's line, ready to run.</summary>
+    public void TryInTerminal(string command)
+    {
+        if (!DesktopAlive) return;
+        _desktop!.Call("open_window", "Terminal");
+        if (_desktop.Get("windows").AsGodotDictionary()["Terminal"].AsGodotObject() is Node w && w.Get("content").AsGodotObject() is TerminalView term)
+            term.Paste(command);
+    }
+
+    /// <summary>Achievements and updates after something the player did in a window (a quiz, a note).</summary>
+    public void CheckProgressNow() => CheckProgress();
+
     /// <summary>Opens what a shell shortcut asked for (mission, missions, mail, notes, tasks, browser).</summary>
     private void OpenRoute(string route)
     {
@@ -402,6 +415,7 @@ public partial class StationApp : Control
         {
             case "continue": _desktop!.Call("_continue"); break;
             case "siem": _desktop!.Call("open_window", "SIEM"); break;
+            case "courses": _desktop!.Call("open_window", "Cours"); break;
             case "network": _desktop!.Call("open_window", "Réseau"); break;
             case "missions": ShowHub(); break;
             case "mail": _desktop!.Call("open_window", "Messagerie"); break;
@@ -673,6 +687,16 @@ public partial class StationApp : Control
                 _desktop.Call("open_window", "Tâches");
                 _desktop.Call("notify", "Certification obtenue", "T1 · Trieur d'alertes", "Missions", 30.0);
             }
+        }
+        else if (scene == "desktop-cours")
+        {
+            Profile.Callsign = "KERA-7";
+            foreach (var l in Courses.All.Take(4)) Courses.Answer(Profile, l, l.Quiz.Select(q => q.Answer).ToArray());
+            ShowDesktop();
+            await ToSignal(GetTree(), SceneTree.SignalName.ProcessFrame);
+            _desktop!.Call("open_window", "Cours");
+            if ((_desktop.Get("windows").AsGodotDictionary()["Cours"].AsGodotObject() as Node)?.Get("content").AsGodotObject() is CoursesView courses)
+                courses.Open(Courses.Get("authlog")!);
         }
         else if (scene is "desktop-siem" or "desktop-reseau" or "desktop-preuves" or "desktop-final")
         {
@@ -973,6 +997,13 @@ public partial class StationApp : Control
             if (content?.GetType() != type) failures.Add("investigation window " + key);
         }
         if (CurrentCase() is not { Files.Count: > 0 }) failures.Add("no case for the investigation tools");
+        // Course library: opens in a window, its commands land on the terminal's line.
+        _desktop?.Call("open_window", "Cours");
+        if ((_desktop?.Get("windows").AsGodotDictionary()["Cours"].AsGodotObject() as Node)?.Get("content").AsGodotObject() is not CoursesView)
+            failures.Add("course window");
+        TryInTerminal("journalctl -n 5");
+        if ((_desktop?.Get("windows").AsGodotDictionary()["Terminal"].AsGodotObject() as Node)?.Get("content").AsGodotObject() is not TerminalView { Input.Text: "journalctl -n 5" })
+            failures.Add("course command did not reach the terminal");
         foreach (var d in MissionCatalog.All) Profile.Missions[d.Id] = new MissionRecord { Runs = 1, Completions = 1, BestGrade = "A", LastSeed = 3 };
         CheckProgress();
         await ToSignal(GetTree(), SceneTree.SignalName.ProcessFrame);

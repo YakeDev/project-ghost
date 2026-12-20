@@ -61,6 +61,8 @@ public static class SystemProgress
         new("certifie", "Certifié", "Obtenir une certification.", false, p => p.Certificates.Count > 0),
         new("vigie", "Vigie", "Clore tous les dossiers.", false, p => MissionCatalog.All.All(d => p.Completed(d.Id))),
         new("derniere-garde", "Dernière garde", "Défendre ton propre poste contre NULL.", false, p => p.FinaleStage == 2),
+        new("studieux", "Studieux", "Réussir sans faute le quiz de cinq cours.", false, p => p.LessonsMastered.Count >= 5),
+        new("bibliotheque", "Bibliothèque vivante", "Réussir sans faute le quiz de tous les cours.", false, p => Courses.All.All(l => p.LessonsMastered.Contains(l.Id))),
         new("releve", "Archéologue", "Lire la note de relève laissée sur ton poste.", true, p => p.Discoveries.Contains("releve")),
         new("signature", "4E 55 4C 4C", "Trouver la signature dans le journal de ton propre poste.", true, p => p.Discoveries.Contains("signature")),
         new("fantome", "Il y a un fantôme", "Débusquer le processus qui ne devrait pas exister.", true, p => p.Discoveries.Contains("zombie")),

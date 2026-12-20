@@ -77,6 +77,9 @@ public sealed class OperatorProfile
     public List<string> Discoveries { get; set; } = new();
     /// <summary>Last night (NullFinale): 0 not started, 1 in progress, 2 closed; and the steps done.</summary>
     public int FinaleStage { get; set; }
+    /// <summary>Course library: lessons opened, and lessons whose quiz was answered without a mistake.</summary>
+    public List<string> Lessons { get; set; } = new();
+    public List<string> LessonsMastered { get; set; } = new();
     public List<string> FinaleFound { get; set; } = new();
 
     public bool Completed(string missionId) => Missions.TryGetValue(missionId, out var m) && m.Completions > 0;
@@ -178,6 +181,8 @@ public sealed class OperatorProfile
         Achievements = new Dictionary<string, string>((Achievements ?? new()).Where(p => p.Key is { Length: <= 32 } && p.Value is { Length: <= 10 })
             .Take(64), StringComparer.Ordinal);
         FinaleStage = Math.Clamp(FinaleStage, 0, 2);
+        Lessons = (Lessons ?? new()).Where(d => d is { Length: <= 32 }).Distinct().Take(128).ToList();
+        LessonsMastered = (LessonsMastered ?? new()).Where(d => d is { Length: <= 32 }).Distinct().Take(128).ToList();
         FinaleFound = (FinaleFound ?? new()).Where(d => d is { Length: <= 16 }).Distinct().Take(8).ToList();
         Discoveries = (Discoveries ?? new()).Where(d => d is { Length: <= 32 }).Distinct().Take(32).ToList();
         Settings.Wallpaper = Settings.Wallpaper is { Length: > 0 and <= 20 } ? Settings.Wallpaper : "Nuit";
