@@ -198,7 +198,14 @@ public partial class StationApp : Control
         }
         var run = new MissionRun(NightShiftMission.Instance, 20261219, Profile.Guidance);
         var f = run.Blueprint.Scenario.Facts;
-        if (scene.StartsWith("boot")) Show(new BootScreen(this));
+        if (scene is "boot-choix" or "boot-retour")
+        {
+            Profile.Onboarded = scene == "boot-retour";
+            var boot = new BootScreen(this);
+            Show(boot);
+            boot.Finish();
+        }
+        else if (scene.StartsWith("boot")) Show(new BootScreen(this));
         else if (scene.StartsWith("replay")) Show(new ReplayScreen(this, run.Blueprint, ShowHub, scene.Length > 6 ? scene[6] - '0' : 0));
         else if (scene.StartsWith("hub")) ShowHub();
         else if (scene is "rules") Show(new RulesScreen(this, ShowHub));
@@ -236,6 +243,18 @@ public partial class StationApp : Control
     {
         var before = ProfileFingerprint();
         var failures = new List<string>();
+        foreach (var returning in new[] { false, true })
+        {
+            Profile.Onboarded = returning;
+            var boot = new BootScreen(this);
+            Show(boot);
+            boot.Finish();
+            for (var i = 0; i < 4; i++) await ToSignal(GetTree(), SceneTree.SignalName.ProcessFrame);
+            if (GetViewport().GuiGetFocusOwner() is not Button focused ||
+                !boot.IsAncestorOf(focused) || !focused.IsVisibleInTree() ||
+                !boot.GetGlobalRect().Encloses(focused.GetGlobalRect()))
+                failures.Add(returning ? "continue button off screen" : "first guidance choice off screen");
+        }
         var run = new MissionRun(NightShiftMission.Instance, 7, GuidanceLevel.Recrue);
         var station = new Workstation(this, run);
         Show(station);
