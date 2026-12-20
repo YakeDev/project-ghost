@@ -81,7 +81,17 @@ public partial class StationApp : Control
         }
     }
 
-    public void ShowHub() => Show(new HubScreen(this));
+    public void ShowHub()
+    {
+        var earned = Certifications.Award(Profile, DateTime.Now);
+        if (earned.Count > 0)
+        {
+            Save();
+            StationAudio.Play(Cue.Confirm);
+        }
+        Show(new HubScreen(this));
+        if (earned.Count > 0) Toast("Certification obtenue : " + string.Join(", ", earned.Select(c => $"{c.Code} {c.Name}")));
+    }
 
     public void StartMission(IMissionDefinition definition, GuidanceLevel guidance, ulong? seed = null)
     {
@@ -190,11 +200,16 @@ public partial class StationApp : Control
     private async void Screenshot(string path, string scene)
     {
         Profile = new OperatorProfile { Onboarded = true, Guidance = scene.Contains("recrue") ? GuidanceLevel.Recrue : GuidanceLevel.Operateur };
-        if (scene is "hub-all")
+        if (scene is "hub-all" or "card")
         {
+            Profile.Callsign = "KERA-7";
+            Profile.NightWatchBest = 1360;
+            Profile.Skills["def.T1110.001"] = new SkillRecord { Level = SkillLevel.Maitrisee };
+            Profile.Skills["def.T1078"] = new SkillRecord { Level = SkillLevel.Pratiquee };
             foreach (var d in MissionCatalog.All) { Profile.Missions[d.Id] = new MissionRecord { Runs = 1, Completions = 1, BestScore = 1500, BestGrade = "A", LastSeed = 3 }; Profile.Board.Add(d.Id); }
             foreach (var dl in Dilemmas.All) Profile.Choices[dl.Id] = dl.Options[dl.MissionId == "OP-02" ? 2 : 0].Id;
-            scene = "hub";
+            Certifications.Award(Profile, new DateTime(2026, 12, 20));
+            if (scene is "hub-all") scene = "hub";
         }
         if (scene.StartsWith("hub-done") || scene is "rules" or "board" or "lab" or "alert-rules")
         {
@@ -219,6 +234,7 @@ public partial class StationApp : Control
         else if (scene is "rules") Show(new RulesScreen(this, ShowHub));
         else if (scene is "board") Show(new BoardScreen(this, ShowHub));
         else if (scene is "lab") Show(new LabScreen(this));
+        else if (scene is "card") Show(new CardScreen(this, ShowHub));
         else if (scene.StartsWith("watch"))
         {
             var watch = new NightWatchScreen(this, 20261219);
@@ -349,6 +365,12 @@ public partial class StationApp : Control
         await ToSignal(GetTree(), SceneTree.SignalName.ProcessFrame);
         await ToSignal(GetTree(), SceneTree.SignalName.ProcessFrame);
         if (!hunt.Session.Completed || Profile.HuntBest <= 0) failures.Add("hunt not completed or best score not recorded");
+        // Certifications: the hub awards them on the sandbox profile, the card screen shows them.
+        ShowHub();
+        await ToSignal(GetTree(), SceneTree.SignalName.ProcessFrame);
+        if (Certifications.All.Any(c => c.Eligible(Profile) && !Certifications.Has(Profile, c.Id))) failures.Add("an eligible certification was not awarded");
+        Show(new CardScreen(this, ShowHub));
+        await ToSignal(GetTree(), SceneTree.SignalName.ProcessFrame);
         ShowHub();
         await ToSignal(GetTree(), SceneTree.SignalName.ProcessFrame);
         if (ProfileFingerprint() != before) failures.Add("the real profile on disk changed");
