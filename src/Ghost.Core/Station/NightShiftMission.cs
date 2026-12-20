@@ -159,7 +159,7 @@ public sealed class NightShiftMission : IMissionDefinition
                 new StoryMessage("SAM", "Le journal de sshd est dans /var/log/auth.log. Une ligne = un événement : date, machine, processus, message.", MissionStage.Enquete),
                 new StoryMessage("MIRA", "L'intrusion est prouvée. Kivu attend qu'on coupe l'accès maintenant : bloque l'adresse et verrouille le compte.", MissionStage.Action),
                 new StoryMessage("SAM", "Accès coupé : ses paquets tombent sur le pare-feu. Reste le rapport, Kivu va s'en servir pour corriger.", MissionStage.Rapport),
-                new StoryMessage("ECHO", "Bien. Tu as vu l'attaque depuis la défense. Tu veux savoir comment l'attaquant s'y est pris ? Le Miroir t'attend.", MissionStage.Debrief)
+                new StoryMessage("ECHO", "Bien. Tu veux comprendre comment chaque geste de l'attaquant s'est inscrit dans le journal ? Le Miroir t'attend.", MissionStage.Debrief)
             },
             new[]
             {
@@ -173,7 +173,7 @@ public sealed class NightShiftMission : IMissionDefinition
                 "Hack The Box, Sherlock « Brutus » : force brute SSH dans auth.log",
                 "TryHackMe, room « Intro to Logs »"
             },
-            "Le Miroir : rejoue cette nuit du côté de l'attaquant, sous contrat d'audit.")
+            "Le Miroir : revois cette nuit pas à pas, avec chaque trace laissée par l'attaquant et la façon de la repérer.")
         {
             KillChain = new[]
             {
@@ -182,10 +182,67 @@ public sealed class NightShiftMission : IMissionDefinition
                 new KillChainPhase("privesc", "Élévation de privilèges", 16 * 60, "Il a obtenu les droits root sur la passerelle."),
                 new KillChainPhase("exfil", "Exfiltration", 25 * 60, "Il a copié la base clients de Kivu Systems vers l'extérieur.")
             },
-            Anomaly = scenario.Facts.TryGetValue("anomaly", out var anomaly) ? anomaly : null
+            Anomaly = scenario.Facts.TryGetValue("anomaly", out var anomaly) ? anomaly : null,
+            Reconstruction = Reconstruct(scenario, attacker, victim, relay)
+        };
+    }
+
+    /// <summary>The night of OP-01 as the Miroir replays it, with the real lines of the generated log.</summary>
+    private static IReadOnlyList<ReplayStep> Reconstruct(OperationScenario scenario, string attacker, string victim, string relay)
+    {
+        var f = scenario.Facts;
+        var log = scenario.Files.First(x => x.Path == "/var/log/auth.log").Content.Split('\n', StringSplitOptions.RemoveEmptyEntries);
+        var fromAttacker = log.Where(l => l.Contains("from " + attacker + " ", StringComparison.Ordinal)).ToArray();
+        var failures = fromAttacker.Where(l => l.Contains("Failed password", StringComparison.Ordinal)).ToArray();
+        var accepted = fromAttacker.First(l => l.Contains("Accepted password", StringComparison.Ordinal));
+        var session = log.First(l => l.Contains("session opened for user " + victim, StringComparison.Ordinal) && string.CompareOrdinal(l, 0, accepted, 0, 15) >= 0);
+        var sudo = log.First(l => l.Contains("pam_unix(sudo:auth)", StringComparison.Ordinal));
+        var background = log.Where(l => l.Contains("invalid user", StringComparison.Ordinal) && !l.Contains(attacker, StringComparison.Ordinal)).Take(2).ToArray();
+        var colleagues = log.Where(l => l.Contains("Accepted publickey", StringComparison.Ordinal)).Take(2).ToArray();
+
+        return new[]
+        {
+            new ReplayStep("00:00 → 06:00", "Le bruit normal d'une nuit",
+                "Avant l'attaque, le journal est déjà rempli : des collègues se connectent par clé depuis le VPN du bureau, et des robots d'Internet essaient quelques noms au hasard. Tout cela n'est pas l'incident.",
+                "—", colleagues.Concat(background).ToArray(),
+                "Repère la normalité d'abord : « Accepted publickey » depuis 10.20.0.x, c'est le personnel. Quelques essais isolés depuis l'extérieur, c'est du bruit de fond.",
+                TimelineActor.Systeme),
+            new ReplayStep(f["first_failure"], "La rafale commence",
+                $"Une machine ({attacker}) essaie des mots de passe à la chaîne : des noms génériques (root, admin, test…) mélangés au vrai compte {victim}. Un essai toutes les une à trois secondes : c'est un outil automatique, pas un humain.",
+                "T1110.001 Brute Force : Password Guessing", failures.Take(5).ToArray(),
+                "Une même source, beaucoup d'échecs, peu de temps. Compte les échecs par adresse : grep Failed /var/log/auth.log | grep -oE 'from [0-9.]+' | sort | uniq -c | sort -rn",
+                TimelineActor.Attaquant),
+            new ReplayStep(f["first_failure"] + " → " + f["breach"], $"{f["failures"]} essais en quelques minutes",
+                "La rafale continue. Chaque ligne est une trace : l'attaquant ne peut pas deviner sans laisser une ligne par essai. C'est ce qui le rend visible.",
+                "T1110.001", failures.Skip(Math.Max(0, failures.Length - 3)).ToArray(),
+                $"Le volume est la signature : {f["failures"]} lignes « Failed password » depuis une seule adresse. Une règle qui compte les échecs par source l'aurait vu tout de suite.",
+                TimelineActor.Attaquant),
+            new ReplayStep(f["breach"], "Un essai réussit",
+                $"Le mot de passe de {victim} était assez faible pour être deviné. sshd accepte la connexion. À partir d'ici, l'attaquant utilise un vrai compte : ses actions ressemblent à celles d'un employé.",
+                "T1078 Valid Accounts", new[] { accepted, session },
+                "La ligne qui compte : « Accepted password » (et non publickey) depuis une adresse extérieure, juste après une rafale d'échecs depuis la même adresse.",
+                TimelineActor.Attaquant),
+            new ReplayStep(f["sudo"], "Il tente d'aller plus loin",
+                "Connecté, l'attaquant essaie d'obtenir les droits root avec sudo. Le mot de passe ne suffit pas : refusé. Sans intervention, il aurait continué à chercher (voir l'horloge de l'incident).",
+                "TA0004 Privilege Escalation (tentative)", new[] { sudo },
+                "Les échecs de sudo sont dans le même journal : grep sudo /var/log/auth.log. Un compte qui vient de se connecter de l'extérieur et tente sudo, c'est une alerte.",
+                TimelineActor.Attaquant),
+            new ReplayStep("+", "Le SOC intervient",
+                $"Tu prouves l'intrusion, tu bloques {attacker}. L'attaquant revient depuis {relay} : tu le bloques aussi, puis tu verrouilles {victim}. Ses paquets tombent désormais sur le pare-feu.",
+                "Confinement",
+                new[]
+                {
+                    $"kivu-fw kernel: [GHOST-BLOCK] IN=eth0 SRC={attacker} DST=10.20.0.1 PROTO=TCP DPT=22 DROP",
+                    $"kivu-gw sshd[5120]: Failed password for {victim} from {relay} port 51022 ssh2",
+                    $"kivu-fw kernel: [GHOST-BLOCK] IN=eth0 SRC={relay} DST=10.20.0.1 PROTO=TCP DPT=22 DROP",
+                    $"kivu-gw sshd[4711]: User {victim} not allowed because account is locked"
+                },
+                "Après un confinement, on surveille : un attaquant bloqué revient souvent par une autre adresse. Le journal en direct le montre.",
+                TimelineActor.Defense)
         };
     }
 }
+
 
 /// <summary>Every mission the game knows, in campaign order.</summary>
 public static class MissionCatalog

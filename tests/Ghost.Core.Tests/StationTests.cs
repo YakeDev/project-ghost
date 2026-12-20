@@ -294,6 +294,35 @@ public sealed class StationTests
     }
 
     [Fact]
+    public void ReconstructionShowsRealTracesInOrder()
+    {
+        var run = Open(17);
+        var log = run.Execute("cat /var/log/auth.log").Output;
+        var steps = run.Blueprint.Reconstruction;
+        Assert.True(steps.Count >= 5);
+        foreach (var step in steps.Where(s => s.Actor != TimelineActor.Defense))
+        {
+            Assert.NotEmpty(step.Traces);
+            Assert.All(step.Traces, t => Assert.Contains(t, log));
+        }
+        Assert.Contains(steps, s => s.Technique.StartsWith("T1110.001"));
+        Assert.Contains(steps, s => s.Technique.StartsWith("T1078"));
+        Assert.Contains(run.Blueprint.Scenario.Facts["relay"], string.Join("\n", steps[^1].Traces));
+    }
+
+    [Fact]
+    public void ProfileRemembersTheLastSeedForTheMiroir()
+    {
+        var profile = new OperatorProfile();
+        var run = Open(77);
+        Investigate(run); Contain(run);
+        run.SubmitReport(Array.Empty<string>(), Array.Empty<string>());
+        profile.Record(run.Blueprint, run.Outcome());
+        Assert.Equal(77UL, profile.Missions["OP-01"].LastSeed);
+        Assert.Equal(0UL, OperatorProfile.Deserialize(File.ReadAllText(Path.Combine(AppContext.BaseDirectory, "Fixtures", "profile-v1.json"))).Missions["OP-01"].LastSeed);
+    }
+
+    [Fact]
     public void GameTextIsFrench()
     {
         var run = Open(2);

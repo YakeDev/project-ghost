@@ -175,6 +175,9 @@ public partial class DebriefView : ScrollContainer
         nb.AddChild(buttons);
         var hub = Button("Retour au hub  ›", ButtonKind.Primary, _app.ShowHub, 240);
         buttons.AddChild(hub);
+        if (_run.Blueprint.Reconstruction.Count > 0)
+            buttons.AddChild(Button("Miroir : revoir la nuit pas à pas", ButtonKind.Secondary,
+                () => _app.Show(new ReplayScreen(_app, _run.Blueprint, _app.ShowHub))));
         if (MissionCatalog.TryGet(_run.Blueprint.Id, out var definition))
             buttons.AddChild(Button("Rejouer (nouvelle graine)", ButtonKind.Secondary, () => _app.StartMission(definition!, _app.Profile.Guidance)));
         hub.CallDeferred(Control.MethodName.GrabFocus);
