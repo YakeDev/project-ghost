@@ -15,9 +15,18 @@ public static class Chrome
         row.AddThemeConstantOverride("separation", 18);
         bar.AddChild(row);
 
+        row.AddChild(new TextureRect
+        {
+            Texture = GD.Load<Texture2D>("res://assets/night-shift/ghost.svg"),
+            ExpandMode = TextureRect.ExpandModeEnum.IgnoreSize,
+            StretchMode = TextureRect.StretchModeEnum.KeepAspectCentered,
+            CustomMinimumSize = new Vector2(36, 36),
+            SizeFlagsVertical = Control.SizeFlags.ShrinkCenter,
+            MouseFilter = Control.MouseFilterEnum.Ignore
+        });
         var brand = new VBoxContainer();
         brand.AddThemeConstantOverride("separation", 0);
-        brand.AddChild(Text("GHOST", Large, Accent, Bold, false));
+        brand.AddChild(Text("GHOST", Large, Ink, Bold, false));
         brand.AddChild(Text("POSTE OPÉRATEUR", Small - 1 < 12 ? 12 : Small - 1, Faint, Bold, false));
         row.AddChild(brand);
         row.AddChild(Separator());
@@ -31,7 +40,7 @@ public static class Chrome
         who.AddChild(Text("GRADE · " + app.Profile.Grade.ToUpperInvariant(), Small, Ink, Bold, false));
         who.AddChild(Text("Accompagnement · " + app.Profile.Guidance.Label(), Small, Muted, wrap: false));
         row.AddChild(who);
-        var clock = new ClockLabel();
+        var clock = new ClockLabel { Visible = Body <= 19 };
         row.AddChild(clock);
         if (home is not null) row.AddChild(Button("Hub", ButtonKind.Quiet, home));
         row.AddChild(Button("Réglages", ButtonKind.Quiet, () => app.OpenSettings(settingsChanged)));
@@ -51,6 +60,8 @@ public static class Chrome
         status = Text("", Small, Faint, wrap: false);
         status.SizeFlagsHorizontal = Control.SizeFlags.ExpandFill;
         status.HorizontalAlignment = HorizontalAlignment.Right;
+        status.TextOverrunBehavior = TextServer.OverrunBehavior.TrimEllipsis;
+        status.ClipText = true;
         row.AddChild(status);
         row.AddChild(Text("TRAFIC", Small, Faint, Bold, false));
         traffic = new Sparkline { CustomMinimumSize = new Vector2(160, 18) };

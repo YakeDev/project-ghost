@@ -130,10 +130,11 @@ public partial class StageStepper : Control
             var done = i < Current;
             var active = i == Current;
             var x = i * w;
-            var color = active ? Accent : done ? new Color(Accent, 0.55f) : Faint;
+            var color = active ? Accent : done ? Ok : Muted;
             var y = Size.Y - 6;
-            DrawRect(new Rect2(x + 2, y, w - 4, 3), active ? Accent : done ? AccentDim : Line);
-            var label = (done ? "✓ " : $"{i + 1} ") + Steps[i].ToUpperInvariant();
+            DrawRect(new Rect2(x + 2, y, w - 4, 3), active ? Accent : done ? new Color(Ok, 0.48f) : Line);
+            var label = (done ? "✓ " : $"{i + 1} ") + Steps[i];
+            size = Math.Clamp((int)(w / (label.Length * 0.62f)), 12, Small);
             DrawString(font, new Vector2(x, y - 9), label, HorizontalAlignment.Center, w, size, color);
         }
     }
@@ -144,7 +145,7 @@ public partial class KillChainBar : Control
 {
     public (string Label, int At)[] Phases = Array.Empty<(string, int)>();
     public int Elapsed;
-    public bool Stopped;
+    public bool Stopped, Paused;
 
     public override void _Ready() { CustomMinimumSize = new Vector2(260, 34); MouseFilter = MouseFilterEnum.Ignore; }
 
@@ -166,9 +167,10 @@ public partial class KillChainBar : Control
         }
         var next = Phases.FirstOrDefault(p => p.At > Elapsed);
         var text = Stopped ? "MENACE CONTENUE"
+            : Paused ? "HORLOGE EN PAUSE"
             : next.Label is null ? "PHASE FINALE ATTEINTE"
             : $"{next.Label.ToUpperInvariant()} DANS {TimeSpan.FromSeconds(next.At - Elapsed):mm\\:ss}";
-        DrawString(font, new Vector2(0, y - 8), text, HorizontalAlignment.Left, Size.X, size, Stopped ? Ok : Danger);
+        DrawString(font, new Vector2(0, y - 8), text, HorizontalAlignment.Left, Size.X, Math.Min(size, 14), Stopped || Paused ? Ok : Danger);
     }
 }
 

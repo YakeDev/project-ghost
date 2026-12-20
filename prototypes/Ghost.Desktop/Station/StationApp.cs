@@ -219,6 +219,7 @@ public partial class StationApp : Control
             if (scene is "debrief") run.SubmitReport(new[] { "keys", "mfa", "reboot" }, new[] { "T1110.001", "T1078" });
             var station = new Workstation(this, run);
             Show(station);
+            if (scene == "journal-recrue") station.OpenJournal();
             if (scene.StartsWith("enquete")) station.CallDeferred(Workstation.MethodName.RunCommand, scene.Contains("recrue") ? "head -n 5 /var/log/auth.log" : "grep Failed /var/log/auth.log | grep -oE 'from [0-9.]+' | sort | uniq -c | sort -rn | head -n 3");
         }
         for (var i = 0; i < (scene.StartsWith("boot") ? 400 : 40); i++) await ToSignal(GetTree(), SceneTree.SignalName.ProcessFrame);
@@ -252,6 +253,20 @@ public partial class StationApp : Control
         await ToSignal(GetTree(), SceneTree.SignalName.ProcessFrame);
         if (input.Text != "grep ") failures.Add($"Tab completion gave '{input.Text}'");
         if (GetViewport().GuiGetFocusOwner() != input) failures.Add("Tab moved the focus out of the terminal");
+
+        // Select an observed address, then switch back without submitting or clearing the shell.
+        station.OpenJournal();
+        await ToSignal(GetTree(), SceneTree.SignalName.ProcessFrame);
+        if (station.FindChild("LoginJournal", true, false) is Tree tree && tree.GetRoot()?.GetFirstChild() is { } first)
+        {
+            first.Select(3);
+            await ToSignal(GetTree(), SceneTree.SignalName.ProcessFrame);
+            if (station.PendingAnswer != first.GetText(3) || run.Evidence().Count != 0)
+                failures.Add("journal selection must only fill the response");
+        }
+        else failures.Add("missing OP-01 journal");
+        station.OpenTerminal();
+        if (input.Text != "grep " || !input.IsVisibleInTree()) failures.Add("terminal draft lost after consulting journal");
 
         if (!run.PinAnomaly(run.Blueprint.Anomaly ?? "")) failures.Add("NULL signature could not be pinned");
         foreach (var o in run.Blueprint.Scenario.Objectives) run.Answer(o.Id, o.Expected);
