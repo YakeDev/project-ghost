@@ -316,6 +316,16 @@ public static partial class HubExtensions
             hb.AddChild(Button("Partir en chasse", ButtonKind.Secondary, () => app.Show(new HuntScreen(app))));
             yield return hunt;
         }
+        if (app.Profile.Completed("OP-01"))
+        {
+            var (card, cb) = Section("12", "Carte d'opérateur", Accent);
+            var next = Certifications.All.FirstOrDefault(c => !Certifications.Has(app.Profile, c.Id));
+            cb.AddChild(Text($"{app.Profile.Certificates.Count}/{Certifications.All.Count} certification(s) interne(s).", Body, Ink));
+            cb.AddChild(Text(next is null ? "Toutes obtenues : tu es opérateur confirmé."
+                : $"Prochaine : {next.Code} {next.Name} ({next.MetCount(app.Profile)}/{next.Requirements.Count})", Small, Muted));
+            cb.AddChild(Button("Voir ma carte", ButtonKind.Secondary, () => app.Show(new CardScreen(app, app.ShowHub))));
+            yield return card;
+        }
     }
 
     public static IEnumerable<Control> LabTools(StationApp app, MissionRun run)

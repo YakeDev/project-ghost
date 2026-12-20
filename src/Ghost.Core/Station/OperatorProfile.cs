@@ -56,6 +56,10 @@ public sealed class OperatorProfile
     public Dictionary<string, string> Choices { get; set; } = new(StringComparer.Ordinal);
     public int NightWatchBest { get; set; }
     public int HuntBest { get; set; }
+    /// <summary>Internal certifications earned, by id, with the date (yyyy-MM-dd).</summary>
+    public Dictionary<string, string> Certificates { get; set; } = new(StringComparer.Ordinal);
+    /// <summary>Name shown on the operator card (letters, digits, - and _).</summary>
+    public string Callsign { get; set; } = "";
 
     public bool Completed(string missionId) => Missions.TryGetValue(missionId, out var m) && m.Completions > 0;
 
@@ -147,6 +151,9 @@ public sealed class OperatorProfile
             .Take(MaxEntries), StringComparer.Ordinal);
         NightWatchBest = Math.Max(0, NightWatchBest);
         HuntBest = Math.Max(0, HuntBest);
+        Certificates = new Dictionary<string, string>((Certificates ?? new()).Where(p => p.Key is { Length: <= 32 } && p.Value is { Length: <= 10 })
+            .Take(32), StringComparer.Ordinal);
+        Callsign = OperatorCard.CleanCallsign(Callsign);
         if (Active is not null && !MissionRun.TryRestore(Active, out _)) Active = null;
         return this;
     }
