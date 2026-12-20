@@ -219,6 +219,25 @@ public partial class StationApp : Control
         else if (scene is "rules") Show(new RulesScreen(this, ShowHub));
         else if (scene is "board") Show(new BoardScreen(this, ShowHub));
         else if (scene is "lab") Show(new LabScreen(this));
+        else if (scene.StartsWith("watch"))
+        {
+            var watch = new NightWatchScreen(this, 20261219);
+            Show(watch);
+            await ToSignal(GetTree(), SceneTree.SignalName.ProcessFrame);
+            // Three right calls then one wrong one: the screenshot shows the streak and an explanation.
+            for (var i = 0; i < 4; i++)
+                watch.Judge(i < 3 ? watch.Watch.Current.Truth : Wrong(watch.Watch.Current.Truth));
+            if (scene is "watch-end") while (!watch.Watch.Over) watch.Judge(Wrong(watch.Watch.Current.Truth));
+        }
+        else if (scene.StartsWith("hunt"))
+        {
+            var hunt = new HuntScreen(this, 20261219);
+            Show(hunt);
+            await ToSignal(GetTree(), SceneTree.SignalName.ProcessFrame);
+            hunt.Type("ls /var/log/chasse");
+            hunt.Type("submit 1 " + hunt.Session.Scenario.Objectives[0].Expected);
+            hunt.Type("head -4 /var/log/chasse/proxy.log");
+        }
         else
         {
             if (!scene.StartsWith("alert")) run.OpenAlert();
@@ -314,6 +333,22 @@ public partial class StationApp : Control
             Show(screen);
             await ToSignal(GetTree(), SceneTree.SignalName.ProcessFrame);
         }
+        // Garde de nuit: a whole shift on the sandbox profile, the best score must stick.
+        var shift = new NightWatchScreen(this, 7);
+        Show(shift);
+        await ToSignal(GetTree(), SceneTree.SignalName.ProcessFrame);
+        for (var i = 0; i < 12 && !shift.Watch.Over; i++) shift.Judge(shift.Watch.Current.Truth);
+        while (!shift.Watch.Over) shift.Judge(Wrong(shift.Watch.Current.Truth));
+        await ToSignal(GetTree(), SceneTree.SignalName.ProcessFrame);
+        if (Profile.NightWatchBest != shift.Watch.Score || shift.Watch.Score <= 0) failures.Add("night watch best score not recorded");
+        // Chasse: prove the three hypotheses through the terminal.
+        var hunt = new HuntScreen(this, 7);
+        Show(hunt);
+        await ToSignal(GetTree(), SceneTree.SignalName.ProcessFrame);
+        foreach (var o in hunt.Session.Scenario.Objectives) hunt.Type($"submit {o.Id} {o.Expected}");
+        await ToSignal(GetTree(), SceneTree.SignalName.ProcessFrame);
+        await ToSignal(GetTree(), SceneTree.SignalName.ProcessFrame);
+        if (!hunt.Session.Completed || Profile.HuntBest <= 0) failures.Add("hunt not completed or best score not recorded");
         ShowHub();
         await ToSignal(GetTree(), SceneTree.SignalName.ProcessFrame);
         if (ProfileFingerprint() != before) failures.Add("the real profile on disk changed");
@@ -322,6 +357,8 @@ public partial class StationApp : Control
         GD.Print(failures.Count == 0 ? $"GHOST_STATION_SELFTEST {outcome.Grade} {outcome.Total}/{outcome.Max}" : "GHOST_STATION_SELFTEST FAILED");
         GetTree().Quit(failures.Count == 0 ? 0 : 1);
     }
+
+    private static Verdict Wrong(Verdict v) => v == Verdict.Escalader ? Verdict.Clore : Verdict.Escalader;
 
     private static string ProfileFingerprint() =>
         Godot.FileAccess.FileExists(ProfilePath) ? Godot.FileAccess.GetMd5(ProfilePath) + Godot.FileAccess.GetModifiedTime(ProfilePath) : "absent";

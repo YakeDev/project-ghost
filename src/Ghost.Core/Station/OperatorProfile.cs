@@ -55,6 +55,7 @@ public sealed class OperatorProfile
     /// <summary>Choices already made, by choice id.</summary>
     public Dictionary<string, string> Choices { get; set; } = new(StringComparer.Ordinal);
     public int NightWatchBest { get; set; }
+    public int HuntBest { get; set; }
 
     public bool Completed(string missionId) => Missions.TryGetValue(missionId, out var m) && m.Completions > 0;
 
@@ -145,6 +146,7 @@ public sealed class OperatorProfile
         Choices = new Dictionary<string, string>((Choices ?? new()).Where(p => p.Key is { Length: <= 32 } && p.Value is { Length: <= 32 })
             .Take(MaxEntries), StringComparer.Ordinal);
         NightWatchBest = Math.Max(0, NightWatchBest);
+        HuntBest = Math.Max(0, HuntBest);
         if (Active is not null && !MissionRun.TryRestore(Active, out _)) Active = null;
         return this;
     }
