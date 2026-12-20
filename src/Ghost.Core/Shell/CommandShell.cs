@@ -37,11 +37,11 @@ public sealed class CommandShell
         {
             var stage = line.Stages[i];
             if (!_commands.TryGetValue(stage[0], out var command))
-                return ShellResult.Fail(ShellStatus.UnsupportedCommand, $"{stage[0]}: command not supported. Type help.");
+                return ShellResult.Fail(ShellStatus.UnsupportedCommand, $"{stage[0]} : commande inconnue dans la simulation. Tape help.");
             var result = command.Execute(new ShellInvocation(stage.Skip(1).ToArray(), piped, _fileSystem));
             if (!result.IsSuccess) return result;
             if (result.Output.Length > MaxOutputLength)
-                return ShellResult.Fail(ShellStatus.InvalidArguments, "Output too large for the simulated terminal. Narrow it with grep or head.");
+                return ShellResult.Fail(ShellStatus.InvalidArguments, "Sortie trop longue pour le terminal. Filtre-la avec grep ou head.");
             piped = result.Output;
         }
         return ShellResult.Ok(piped ?? "");
@@ -52,8 +52,8 @@ public sealed class CommandShell
         if (invocation.Arguments.Count > 0)
             return _commands.TryGetValue(invocation.Arguments[0], out var command)
                 ? ShellResult.Ok(command.Usage)
-                : ShellResult.Fail(ShellStatus.NotFound, "No help for that command.");
-        var usages = _commands.Values.Where(c => c.Name != "help").Select(c => c.Usage).Append("help [command]");
-        return ShellResult.Ok(string.Join("\n", usages) + "\nCombine commands with |, for example: cat auth.log | grep failed | wc -l");
+                : ShellResult.Fail(ShellStatus.NotFound, "Pas d'aide pour cette commande.");
+        var usages = _commands.Values.Where(c => c.Name != "help").Select(c => c.Usage).Append("help [commande]");
+        return ShellResult.Ok(string.Join("\n", usages) + "\nEnchaîne les commandes avec |, par exemple : cat auth.log | grep Failed | wc -l");
     }
 }

@@ -30,15 +30,15 @@ public sealed class MentorTests
         Assert.Contains("|", await Ask(op, "what now?"));
         op.Execute("grep Failed /var/log/auth.log | wc -l");
         var advice = await Ask(op, "what now?");
-        Assert.Contains("objective 1", advice);
+        Assert.Contains("objectif : 1", advice);
         foreach (var objective in op.Scenario.Objectives)
             Assert.DoesNotContain(objective.Expected, advice);
     }
 
     [Theory]
     [InlineData("how does uniq work?", "uniq -c")]
-    [InlineData("comment utiliser grep ?", "-i ignores case")]
-    [InlineData("what is a pipeline", "The |")]
+    [InlineData("comment utiliser grep ?", "-i ignore la casse")]
+    [InlineData("what is a pipeline", "Le |")]
     public async Task RulesExplainCommands(string question, string expected) =>
         Assert.Contains(expected, await Ask(new OperationSession(1), question));
 
@@ -50,7 +50,7 @@ public sealed class MentorTests
     public async Task ExpertModeOnlyExplainsCommands()
     {
         var op = new OperationSession(1, OperationMode.Expert);
-        Assert.Contains("Expert mode", await Ask(op, "what next?"));
+        Assert.Contains("Mode Expert", await Ask(op, "what next?"));
         Assert.Contains("uniq -c", await Ask(op, "explain uniq"));
     }
 
@@ -96,7 +96,7 @@ public sealed class MentorTests
         var failing = new FakeMentor(_ => throw new InvalidOperationException("declined"));
         var reply = await new HybridMentor(failing).AskAsync(new OperationSession(1).MentorContext("next?"), TestContext.Current.CancellationToken);
         Assert.Equal(MentorSource.Rules, reply.Source);
-        Assert.Contains("unavailable", reply.Notice);
+        Assert.Contains("indisponible", reply.Notice);
     }
 
     [Fact]
@@ -105,7 +105,7 @@ public sealed class MentorTests
         var slow = new FakeMentor(async token => { await Task.Delay(Timeout.Infinite, token); return null!; });
         var reply = await new HybridMentor(slow, TimeSpan.FromMilliseconds(50)).AskAsync(new OperationSession(1).MentorContext("next?"), TestContext.Current.CancellationToken);
         Assert.Equal(MentorSource.Rules, reply.Source);
-        Assert.Contains("too long", reply.Notice);
+        Assert.Contains("trop de temps", reply.Notice);
     }
 
     [Fact]

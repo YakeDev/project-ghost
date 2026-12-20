@@ -24,7 +24,7 @@ public sealed class ClaudeMentor : IMentor
         "- Prefer one concrete next step, with at most one example command using only the commands above.\n" +
         "- In Expert mode, explain commands and concepts only; do not guide the investigation.\n" +
         "- Explain the defensive meaning when useful (what the attacker did, how to detect or prevent it).\n" +
-        "- Answer in the operator's language. Keep it under 120 words. Plain text, no markdown headings.\n" +
+        "- Answer in French, the game's language. Keep it under 120 words. Plain text, no markdown headings.\n" +
         "- You cannot change the game, scores or answers.";
 
     private readonly AnthropicClient _client;

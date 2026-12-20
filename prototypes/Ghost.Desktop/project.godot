@@ -1,14 +1,17 @@
 config_version=5
 
 [application]
-config/name="GHOST // Genesis Alpha Preview"
-run/main_scene="res://CampaignWorkspace.tscn"
+config/name="GHOST"
+run/main_scene="res://Station.tscn"
 config/features=PackedStringArray("4.8", "C#", "GL Compatibility")
 
 [display]
-window/size/viewport_width=1100
-window/size/viewport_height=720
+window/size/viewport_width=1366
+window/size/viewport_height=768
+window/size/window_width_override=1440
+window/size/window_height_override=860
 window/stretch/mode="canvas_items"
+window/stretch/aspect="expand"
 window/handheld/orientation=6
 
 [dotnet]
@@ -17,4 +20,4 @@ project/assembly_name="Ghost.Desktop"
 [rendering]
 renderer/rendering_method="gl_compatibility"
 renderer/rendering_method.mobile="gl_compatibility"
-environment/defaults/default_clear_color=Color(0.063, 0.075, 0.094, 1)
+environment/defaults/default_clear_color=Color(0.027, 0.047, 0.07, 1)

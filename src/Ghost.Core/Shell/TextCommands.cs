@@ -33,10 +33,10 @@ public static class TextCommands
     {
         if (files.Count == 0)
             return invocation.Input is null
-                ? ShellResult.Fail(ShellStatus.InvalidArguments, $"{command}: give a file or pipe input into it.")
+                ? ShellResult.Fail(ShellStatus.InvalidArguments, $"{command} : donne un fichier ou envoie-lui une sortie avec |.")
                 : ShellResult.Ok(invocation.Input);
         if (invocation.FileSystem is null)
-            return ShellResult.Fail(ShellStatus.NotFound, $"{command}: no file system in this context. Pipe input into it.");
+            return ShellResult.Fail(ShellStatus.NotFound, $"{command} : pas de fichiers ici. Envoie-lui une sortie avec |.");
         var parts = new List<string>();
         foreach (var file in files)
         {
@@ -90,7 +90,7 @@ public static class TextCommands
             }
             catch (ArgumentException)
             {
-                return ShellResult.Fail(ShellStatus.InvalidArguments, "grep: invalid regular expression.");
+                return ShellResult.Fail(ShellStatus.InvalidArguments, "grep : expression régulière invalide.");
             }
             matches = line => regex.IsMatch(line);
             parts = line => regex.Matches(line).Select(m => m.Value).Where(v => v.Length > 0);
@@ -114,7 +114,7 @@ public static class TextCommands
             {
                 bool hit;
                 try { hit = matches(lines[n]) != flags.Contains('v'); }
-                catch (RegexMatchTimeoutException) { return ShellResult.Fail(ShellStatus.InvalidArguments, "grep: pattern too expensive."); }
+                catch (RegexMatchTimeoutException) { return ShellResult.Fail(ShellStatus.InvalidArguments, "grep : motif trop coûteux."); }
                 if (!hit) continue;
                 count++;
                 var prefix = (files.Length > 1 ? file + ":" : "") + (flags.Contains('n') ? (n + 1) + ":" : "");

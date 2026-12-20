@@ -32,10 +32,10 @@ public sealed class OperationTests
         var time = fields[2];
         var failures = Run(op, $"grep Failed /var/log/auth.log | grep -c {attacker}");
 
-        Assert.Contains("confirmed", Run(op, $"submit 1 {attacker}"));
-        Assert.Contains("confirmed", Run(op, $"submit 2 {account}"));
-        Assert.Contains("confirmed", Run(op, $"submit 3 {time}"));
-        Assert.Contains("All findings proven", Run(op, $"submit 4 {failures}"));
+        Assert.Contains("confirmé", Run(op, $"submit 1 {attacker}"));
+        Assert.Contains("confirmé", Run(op, $"submit 2 {account}"));
+        Assert.Contains("confirmé", Run(op, $"submit 3 {time}"));
+        Assert.Contains("Toutes les preuves sont établies", Run(op, $"submit 4 {failures}"));
         Assert.True(op.Completed);
         Assert.Equal(1000, op.Report().Score);
     }
@@ -61,8 +61,8 @@ public sealed class OperationTests
     public void WrongAnswersAndHintsCostPoints()
     {
         var op = new OperationSession(3);
-        Assert.Contains("not supported", Run(op, "submit 1 192.0.2.1"));
-        Assert.StartsWith("Hint 1/", Run(op, "hint 1"));
+        Assert.Contains("ne confirment pas", Run(op, "submit 1 192.0.2.1"));
+        Assert.StartsWith("Indice 1/", Run(op, "hint 1"));
         Assert.Equal(1, op.Objectives()[0].WrongAttempts);
         Assert.Equal(0, op.Report().Score);
     }

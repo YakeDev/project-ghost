@@ -12,7 +12,7 @@ public static class NightShiftOperation
 {
     public const string Id = "OP-01";
 
-    private static readonly string[] Staff = { "mira", "sam", "echo", "lena", "tomas", "ines", "kofi", "yara" };
+    private static readonly string[] Staff = { "mira", "sam", "noah", "lena", "tomas", "ines", "kofi", "yara" };
     private static readonly string[] Probed = { "root", "admin", "test", "oracle", "backup", "deploy", "guest", "ubuntu", "pi", "support" };
     private static readonly string[] Ranges = { "192.0.2.", "198.51.100.", "203.0.113." };
 
@@ -76,14 +76,14 @@ public static class NightShiftOperation
         var files = new[]
         {
             new OperationFile("/home/operator/brief.txt", "operator", "analysts", 416,
-                "OPERATION NIGHT SHIFT\n" +
-                "Kivu Systems reports unusual SSH activity on gateway kivu-gw overnight (Dec 19).\n" +
-                "The gateway's authentication log is in /var/log/auth.log.\n" +
-                "Establish what happened. Every answer must come from the evidence.\n" +
-                "Type objectives to see what to prove, submit <id> <answer> to record a finding."),
+                "OPÉRATION NIGHT SHIFT\n" +
+                "Kivu Systems signale une activité SSH anormale cette nuit (19 déc.) sur sa passerelle kivu-gw.\n" +
+                "Le journal d'authentification de la passerelle se trouve dans /var/log/auth.log.\n" +
+                "Établis ce qui s'est passé. Chaque réponse doit venir des preuves.\n" +
+                "Tape objectives pour voir ce qu'il faut prouver, submit <n°> <réponse> pour enregistrer une preuve."),
             new OperationFile("/home/operator/notes.txt", "operator", "analysts", 416,
-                "Office VPN range is 10.20.0.0/24. Staff log in with SSH keys (publickey).\n" +
-                "Password logins should not be used by staff."),
+                "Le VPN du bureau utilise la plage 10.20.0.0/24. Le personnel se connecte en SSH par clé (publickey).\n" +
+                "Le personnel ne doit jamais se connecter par mot de passe."),
             new OperationFile("/var/log/auth.log", "system", "analysts", 416, log.ToString()),
             new OperationFile("/etc/passwd", "system", "system", 420, passwd.ToString()),
             new OperationFile("/etc/hostname", "system", "system", 420, "kivu-gw")
@@ -91,34 +91,69 @@ public static class NightShiftOperation
 
         var objectives = new[]
         {
-            new OperationObjective("1", "Which IP address is behind the brute-force attack?", attacker, true, new[]
+            new OperationObjective("1", "Quelle adresse IP mène l'attaque par force brute ?", attacker, true, new[]
             {
-                "Failed SSH logins are recorded as 'Failed password'.",
-                "Isolate the source address of each failure, then count how often each appears: sort | uniq -c | sort -rn.",
-                "grep Failed /var/log/auth.log | grep -oE 'from [0-9.]+' | sort | uniq -c | sort -rn | head -n 3"
+                "Rappel : sshd écrit « Failed password » à chaque échec de connexion.",
+                "Piste : isole l'adresse source de chaque échec, puis compte combien de fois chacune revient avec sort | uniq -c | sort -rn.",
+                "Démonstration : grep Failed /var/log/auth.log | grep -oE 'from [0-9.]+' | sort | uniq -c | sort -rn | head -n 3"
             }),
-            new OperationObjective("2", "Which account was compromised?", victim, false, new[]
+            new OperationObjective("2", "Quel compte a été compromis ?", victim, false, new[]
             {
-                "A brute force ends when a guess works. Look for a successful login from the attacker.",
-                "grep Accepted /var/log/auth.log | grep <attacker-ip>"
+                "Rappel : une force brute s'arrête quand un essai réussit. sshd écrit alors « Accepted ».",
+                "Piste : cherche une connexion acceptée qui vient de l'adresse de l'attaquant.",
+                "Démonstration : grep Accepted /var/log/auth.log | grep <ip-de-l-attaquant>"
             }),
-            new OperationObjective("3", "At what time (HH:MM:SS) did the attacker first log in successfully?", Clock(breach), true, new[]
+            new OperationObjective("3", "À quelle heure (HH:MM:SS) l'attaquant s'est-il connecté pour la première fois ?", Clock(breach), true, new[]
             {
-                "The time is the third field of each log line.",
-                "grep Accepted /var/log/auth.log | grep <attacker-ip> | head -n 1"
+                "Rappel : l'heure est le troisième champ de chaque ligne du journal.",
+                "Piste : garde la première connexion acceptée de l'attaquant, puis lis son heure.",
+                "Démonstration : grep Accepted /var/log/auth.log | grep <ip-de-l-attaquant> | head -n 1"
             }),
-            new OperationObjective("4", "How many failed login attempts did the attacker make?",
+            new OperationObjective("4", "Combien de tentatives échouées l'attaquant a-t-il faites ?",
                 failures.ToString(CultureInfo.InvariantCulture), true, new[]
             {
-                "Count only failures from the attacker's address.",
-                "grep Failed /var/log/auth.log | grep -c <attacker-ip>"
+                "Rappel : ne compte que les échecs qui viennent de l'adresse de l'attaquant.",
+                "Piste : grep -c compte les lignes qui correspondent au lieu de les afficher.",
+                "Démonstration : grep Failed /var/log/auth.log | grep -c <ip-de-l-attaquant>"
             })
         };
 
+        // Drawn last so earlier seeds keep the same log: the address the attacker falls back to once blocked.
+        var relay = Address();
+        while (relay == attacker || noise.Contains(relay)) relay = Address();
+
+        string LogLine(int second, string line) => $"Dec 19 {Clock(second)} kivu-gw sshd[{(pid + second % 997).ToString(CultureInfo.InvariantCulture)}]: {line}";
+        var firstFailure = events.Where(e => e.Line.Contains("from " + attacker + " ", StringComparison.Ordinal)).OrderBy(e => e.Second).First();
+        var accepted = events.First(e => e.Second == breach && e.Line.StartsWith("Accepted password", StringComparison.Ordinal));
+        var sudo = events.First(e => e.Line.StartsWith("pam_unix(sudo", StringComparison.Ordinal));
+        var acceptedLine = LogLine(accepted.Second, accepted.Line);
+
         return new OperationScenario(Id, "Night Shift",
-            "Unusual SSH activity on a fictional gateway. Reconstruct the intrusion from the authentication log.",
+            "Activité SSH anormale sur une passerelle fictive. Reconstitue l'intrusion à partir du journal d'authentification.",
             new[] { "T1110.001 Brute Force: Password Guessing", "T1078 Valid Accounts" },
-            files, objectives);
+            files, objectives)
+        {
+            Proofs = new Dictionary<string, string>(StringComparer.Ordinal)
+            {
+                ["1"] = LogLine(firstFailure.Second, firstFailure.Line),
+                ["2"] = acceptedLine,
+                ["3"] = acceptedLine,
+                ["4"] = $"{failures.ToString(CultureInfo.InvariantCulture)} lignes « Failed password » depuis {attacker}"
+            },
+            Facts = new Dictionary<string, string>(StringComparer.Ordinal)
+            {
+                ["attacker"] = attacker,
+                ["victim"] = victim,
+                ["first_failure"] = Clock(firstFailure.Second),
+                ["breach"] = Clock(breach),
+                ["sudo"] = Clock(sudo.Second),
+                ["failures"] = failures.ToString(CultureInfo.InvariantCulture),
+                ["office"] = string.Join(' ', office),
+                ["noise"] = string.Join(' ', noise),
+                ["staff"] = string.Join(' ', staff.Skip(1)),
+                ["relay"] = relay
+            }
+        };
     }
 
     private static string Clock(int seconds) =>

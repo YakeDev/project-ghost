@@ -58,13 +58,13 @@ public sealed class HybridMentor : IMentor
         }
         catch (OperationCanceledException) when (!cancellationToken.IsCancellationRequested)
         {
-            return await Fallback(context, "The online mentor took too long; offline guidance follows.", cancellationToken);
+            return await Fallback(context, "Le mentor en ligne a mis trop de temps ; voici l'aide hors ligne.", cancellationToken);
         }
         catch (Exception ex) when (ex is not OperationCanceledException)
         {
-            return await Fallback(context, "The online mentor is unavailable; offline guidance follows.", cancellationToken);
+            return await Fallback(context, "Le mentor en ligne est indisponible ; voici l'aide hors ligne.", cancellationToken);
         }
-        return await Fallback(context, "The online mentor gave no answer; offline guidance follows.", cancellationToken);
+        return await Fallback(context, "Le mentor en ligne n'a pas répondu ; voici l'aide hors ligne.", cancellationToken);
     }
 
     private async Task<MentorReply> Fallback(MentorContext context, string notice, CancellationToken token) =>
