@@ -76,6 +76,11 @@ public sealed class OperatorProfile
 
         var changes = new List<(SkillDefinition, SkillLevel, SkillLevel)>();
         if (outcome.AnomalyPinned && !Board.Contains(blueprint.Id)) Board.Add(blueprint.Id);
+        if (Dilemmas.For(blueprint.Id) is { } dilemma && dilemma.Options.Any(o => o.Id == outcome.Decision))
+        {
+            Choices[dilemma.Id] = outcome.Decision!;
+            Reputation = Dilemmas.Reputation(this).ToDictionary(p => p.Key.ToString(), p => p.Value, StringComparer.Ordinal);
+        }
         if (!success) return changes;
         foreach (var skill in blueprint.Skills)
         {

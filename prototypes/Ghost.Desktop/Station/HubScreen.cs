@@ -222,6 +222,7 @@ public static partial class HubExtensions
 {
     public static IEnumerable<(string From, string Text)> Messages(OperatorProfile profile)
     {
+        foreach (var news in Dilemmas.News(profile).Take(2)) yield return news;
         if (profile.Completed("OP-01"))
             yield return ("MIRA", "Kivu Systems a appliqué tes recommandations. Ils redemandent GHOST pour la suite : beau premier dossier.");
         if (profile.Completed("OP-08"))
@@ -263,6 +264,24 @@ public static partial class HubExtensions
                     app.Show(new ReplayScreen(app, definition.Build(seed == 0 ? 1 : seed), app.ShowHub))));
             }
             yield return panel;
+        }
+        if (app.Profile.Choices.Count > 0)
+        {
+            var (trust, tb) = Section("09", "Réputation", Warning);
+            tb.AddChild(Text("Ce que tes décisions ont construit. Aucune n'est notée : elles ont des conséquences.", Small, Muted));
+            foreach (var (faction, value) in Dilemmas.Reputation(app.Profile))
+            {
+                var row = new HBoxContainer();
+                tb.AddChild(row);
+                var name = Text(Dilemmas.Name(faction), Small, Ink, wrap: false);
+                name.CustomMinimumSize = new Vector2(170, 0);
+                row.AddChild(name);
+                var bar = new ProgressBar { MinValue = -100, MaxValue = 100, Value = value, ShowPercentage = false,
+                    CustomMinimumSize = new Vector2(0, 10), SizeFlagsHorizontal = Control.SizeFlags.ExpandFill, SizeFlagsVertical = Control.SizeFlags.ShrinkCenter };
+                row.AddChild(bar);
+                row.AddChild(Text((value > 0 ? "+" : "") + value, Small, value < 0 ? Danger : value > 0 ? Ok : Muted, wrap: false));
+            }
+            yield return trust;
         }
         if (app.Profile.Completed("OP-01"))
         {

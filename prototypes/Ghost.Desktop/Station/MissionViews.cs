@@ -20,6 +20,38 @@ public partial class ReportView : ScrollContainer
         panel.SizeFlagsHorizontal = SizeFlags.ExpandFill;
         AddChild(panel);
 
+        Button? send = null;
+        if (_run.Dilemma is { } dilemma)
+        {
+            body.AddChild(Caption("!", "Décision"));
+            var box = new PanelContainer();
+            box.AddThemeStyleboxOverride("panel", Box(Abyss, Warning, padding: 12));
+            body.AddChild(box);
+            var v = new VBoxContainer();
+            v.AddThemeConstantOverride("separation", 6);
+            box.AddChild(v);
+            v.AddChild(Text(dilemma.From, Small, dilemma.From == "NULL" ? StationTheme.Null : Warning, Bold, false));
+            v.AddChild(Text(dilemma.Situation, Body, Ink));
+            v.AddChild(Text("Aucun point en jeu : tu choisis ce que tu assumes. Les conséquences suivront.", Small, Muted));
+            var group = new ButtonGroup();
+            foreach (var option in dilemma.Options)
+            {
+                var choice = new CheckBox { Text = option.Label, ButtonGroup = group, AutowrapMode = TextServer.AutowrapMode.WordSmart,
+                    SizeFlagsHorizontal = SizeFlags.ExpandFill, ButtonPressed = _run.Decision == option.Id, MouseDefaultCursorShape = CursorShape.PointingHand };
+                choice.AddThemeFontSizeOverride("font_size", Body);
+                var id = option.Id;
+                choice.Toggled += on =>
+                {
+                    if (!on) return;
+                    _run.Decide(id);
+                    StationAudio.Play(Cue.Click);
+                    _saved();
+                    if (send is not null) { send.Disabled = false; send.TooltipText = ""; }
+                };
+                v.AddChild(choice);
+            }
+        }
+
         body.AddChild(Caption("1", "Constat (pré-rempli par tes preuves)"));
         foreach (var card in _run.Evidence())
         {
@@ -43,13 +75,15 @@ public partial class ReportView : ScrollContainer
         body.AddChild(Text("Coche les mesures utiles. Une mauvaise recommandation coûte autant qu'une bonne rapporte.", Small, Muted));
         var recommendations = Checks(body, _run, _run.Blueprint.Recommendations, _saved);
 
-        var send = Button("Envoyer le rapport  ›", ButtonKind.Primary, () =>
+        send = Button("Envoyer le rapport  ›", ButtonKind.Primary, () =>
         {
+            if (_run.Dilemma is not null && _run.Decision is null) return;
             _run.SubmitReport(recommendations.Where(c => c.Box.ButtonPressed).Select(c => c.Id),
                 techniques.Where(c => c.Box.ButtonPressed).Select(c => c.Id));
             _saved();
         });
         send.SizeFlagsHorizontal = SizeFlags.ShrinkBegin;
+        if (_run.Dilemma is not null && _run.Decision is null) { send.Disabled = true; send.TooltipText = "Prends d'abord ta décision, en haut du rapport."; }
         body.AddChild(send);
     }
 
@@ -154,6 +188,16 @@ public partial class DebriefView : ScrollContainer
                 v.AddChild(Text(f.Choice.Text + (f.Selected ? "" : "  (oubliée)"), Body, Ink));
                 v.AddChild(Text(f.Choice.Explanation, Small, Muted));
             }
+        }
+
+        if (_run.Dilemma is { } dilemma && dilemma.Options.FirstOrDefault(o => o.Id == _run.Decision) is { } decision)
+        {
+            var (choice, cb) = Section("◆", "Ta décision", Warning);
+            page.AddChild(choice);
+            cb.AddChild(Text(decision.Label, Body, Ink, Bold));
+            cb.AddChild(Text(decision.Consequence, Body, Ink));
+            cb.AddChild(Text(string.Join("   ", decision.Effects.Where(e => e.Value != 0)
+                .Select(e => $"{Dilemmas.Name(e.Key)} {(e.Value > 0 ? "+" : "")}{e.Value}")), Small, Muted));
         }
 
         var (expert, eb) = Section("3", "Ce qu'un analyste expérimenté aurait tapé");

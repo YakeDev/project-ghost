@@ -193,6 +193,7 @@ public partial class StationApp : Control
         if (scene is "hub-all")
         {
             foreach (var d in MissionCatalog.All) { Profile.Missions[d.Id] = new MissionRecord { Runs = 1, Completions = 1, BestScore = 1500, BestGrade = "A", LastSeed = 3 }; Profile.Board.Add(d.Id); }
+            foreach (var dl in Dilemmas.All) Profile.Choices[dl.Id] = dl.Options[dl.MissionId == "OP-02" ? 2 : 0].Id;
             scene = "hub";
         }
         if (scene.StartsWith("hub-done") || scene is "rules" or "board" or "lab" or "alert-rules")
@@ -234,6 +235,7 @@ public partial class StationApp : Control
                 foreach (var a in run.Blueprint.Actions.Where(a => a.RevealedBy is null)) run.Apply(a.Id, a.Expected);
                 foreach (var a in run.Blueprint.Actions.Where(a => a.RevealedBy is not null)) run.Apply(a.Id, a.Expected);
             }
+            if (scene is "debrief" && run.Dilemma is { } dl) run.Decide(dl.Options[0].Id);
             if (scene is "debrief") run.SubmitReport(run.Blueprint.Recommendations.Take(3).Select(c => c.Id).Append(run.Blueprint.Recommendations[^1].Id),
                 run.Blueprint.Techniques.Where(c => c.Correct).Select(c => c.Id));
             var station = new Workstation(this, run);
@@ -279,8 +281,9 @@ public partial class StationApp : Control
         run.Apply("block", run.Blueprint.Scenario.Facts["attacker"]);
         run.Apply("block-relay", run.Blueprint.Scenario.Facts["relay"]);
         run.Apply("disable", run.Blueprint.Scenario.Facts["victim"]);
+        if (run.Dilemma is { } dl && !run.Decide(dl.Options[0].Id)) failures.Add("decision refused");
         run.SetReportChoice("keys", true);
-        if (!MissionRun.TryRestore(run.Checkpoint(), out var resumed) || !resumed!.IsChosen("keys"))
+        if (!MissionRun.TryRestore(run.Checkpoint(), out var resumed) || !resumed!.IsChosen("keys") || resumed.Decision != run.Decision)
             failures.Add("report draft lost on resume");
         run.SubmitReport(run.Blueprint.Recommendations.Where(c => c.Correct).Select(c => c.Id), run.Blueprint.Techniques.Where(c => c.Correct).Select(c => c.Id));
         await ToSignal(GetTree(), SceneTree.SignalName.ProcessFrame);
