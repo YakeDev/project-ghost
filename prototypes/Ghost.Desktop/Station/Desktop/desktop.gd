@@ -5,7 +5,7 @@ const S = preload("res://Station/Desktop/style.gd")
 const DeskWindow = preload("res://Station/Desktop/desk_window.gd")
 const Monitor = preload("res://Station/Desktop/monitor.gd")
 const BANNER = 54
-const SHORTCUTS = ["Missions","Terminal","Fichiers","Messagerie","Alertes","Enquête"]
+const SHORTCUTS = ["Missions","Terminal","Fichiers","Messagerie","Alertes","Enquête","Cours"]
 ## System tools, in the Applications menu.
 const TOOLS = ["SIEM","Réseau","Bloc-notes","Tâches","Intranet"]
 ## Last night: NULL targets the operator's own station; the alert and the banner lead to the Terminal.
@@ -45,7 +45,7 @@ var audio: Button
 var clock: Label
 var profile: Button
 var inbox: Button
-var shortcuts: VBoxContainer
+var shortcuts: GridContainer
 var windows := {}
 var running := {}
 ## Taskbar label of each window (applications have a longer title than their key).
@@ -181,7 +181,10 @@ func _badges() -> void:
 	inbox.tooltip_text = "Messagerie · %d non lu(s)" % unread
 
 func _shortcuts() -> void:
-	shortcuts = S.column(9)
+	shortcuts = GridContainer.new()
+	shortcuts.columns = 1
+	shortcuts.add_theme_constant_override("v_separation",9)
+	shortcuts.add_theme_constant_override("h_separation",6)
 	shortcuts.position = Vector2(8,18)
 	desk.add_child(shortcuts)
 	for key in SHORTCUTS:
@@ -460,7 +463,7 @@ func _initial(key: String) -> Rect2:
 			return Rect2(area.x*.16,area.y*.05,minf(area.x*.66,960),area.y*.86)
 		"Bloc-notes":
 			return Rect2(area.x*.52,area.y*.08,minf(area.x*.36,520),minf(area.y*.7,460))
-		"SIEM","Réseau","Fichiers":
+		"SIEM","Réseau","Fichiers","Cours":
 			return Rect2(area.x*.12,area.y*.05,minf(area.x*.74,1100),area.y*.86)
 		"Tâches":
 			return Rect2(area.x*.22,area.y*.14,minf(area.x*.56,700),minf(area.y*.66,440))
@@ -472,11 +475,17 @@ func _fit() -> void:
 	var compact := desk.size.y < 620
 	if not shortcuts.has_meta("compact") or shortcuts.get_meta("compact") != compact:
 		shortcuts.set_meta("compact",compact)
-		shortcuts.add_theme_constant_override("separation",3 if compact else 9)
+		shortcuts.add_theme_constant_override("v_separation",3 if compact else 9)
 		shortcuts.position.y = 8 if compact else 18
 		for shortcut in shortcuts.get_children():
 			shortcut.icon = S.icon(str(shortcut.name),30 if compact else 39)
 			shortcut.custom_minimum_size.y = 64 if compact else 75
+		shortcuts.reset_size()
+	# A short screen puts the icons on two columns instead of pushing the last ones off the desk.
+	shortcuts.columns = 1
+	shortcuts.reset_size()
+	if shortcuts.get_combined_minimum_size().y + shortcuts.position.y > desk.size.y:
+		shortcuts.columns = 2
 		shortcuts.reset_size()
 	alert.position = Vector2(size.x-maxf(325,alert.size.x)-16,54)
 	_place_monitor(compact)

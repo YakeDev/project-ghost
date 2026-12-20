@@ -84,3 +84,11 @@ Vérification : 672 tests (`EvidenceTests`, `NullFinaleTests`), selftest (fenêt
 ![Réseau](captures/pc-desktop-reseau-1366.png)
 ![Preuves](captures/pc-desktop-preuves-1366.png)
 ![Dernière garde](captures/pc-desktop-final-1366.png)
+
+## Cours
+
+Branche `claude/ghost-os-cours`, sur #38. Appli **Cours** (icône sur le bureau, Applications, ou `cours` au terminal) : 20 leçons en six modules (Fondamentaux, Linux pour l'analyste, Réseau, Journaux, Attaques vues de la défense, Méthode). Chaque leçon : explications courtes, exemples de journaux, commandes « À essayer » qui se placent dans le Terminal du bureau, points à retenir, quiz corrigé avec explications. Chaque mission a au moins deux leçons liées. Progression (lu, réussi) sauvegardée dans le profil ; succès « Studieux » et « Bibliothèque vivante ».
+
+`CoursesTests` vérifie que chaque leçon est complète, que chaque commande « À essayer » fonctionne vraiment dans le terminal du poste et que chaque mission a ses leçons.
+
+![Cours](captures/pc-desktop-cours-1366.png)

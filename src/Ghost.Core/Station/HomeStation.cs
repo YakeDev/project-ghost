@@ -138,6 +138,7 @@ public sealed class HomeStation
             ("taches", "tasks", "ouvre le gestionnaire de tâches"),
             ("navigateur", "browser", "ouvre l'intranet GHOST"),
             ("siem", "siem", "ouvre la console SIEM"),
+            ("cours", "courses", "ouvre la bibliothèque de cours"),
             ("capture", "network", "ouvre l'analyseur réseau"),
         })
             yield return new DelegateCommand(name, $"{name}  ({what})", i =>
