@@ -46,7 +46,14 @@ public static class Chrome
             row.AddChild(new ClockLabel { Visible = Body <= 19 });
         }
         else who.QueueFree();
-        if (home is not null) row.AddChild(Button(windowed && homeLabel == "Bureau" ? "Fermer" : homeLabel, ButtonKind.Quiet, home));
+        // In a window the title bar already closes it: only a real "back" stays, named after where it leads.
+        if (home is not null && !(windowed && (homeLabel == "Bureau" || home.Method.Name == nameof(StationApp.ShowDesktop))))
+            row.AddChild(Button(!windowed ? homeLabel : home.Method.Name switch
+            {
+                nameof(StationApp.ShowHub) => "‹ Missions",
+                nameof(StationApp.OpenLab) => "‹ Labo libre",
+                _ => "‹ Retour",
+            }, ButtonKind.Quiet, home));
         if (!windowed) row.AddChild(Button("Réglages", ButtonKind.Quiet, () => app.OpenSettings(settingsChanged)));
         return bar;
     }

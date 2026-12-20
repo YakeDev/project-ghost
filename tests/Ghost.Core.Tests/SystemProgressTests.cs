@@ -36,6 +36,8 @@ public class SystemProgressTests
         Assert.Equal("4.2", p.OsVersion);
         Assert.Empty(p.Achievements);
         Assert.Equal("Nuit", p.Settings.Wallpaper);
+        Assert.Equal("lubumbashi", p.Settings.Background);
+        Assert.Equal("Classique", p.Settings.SoundTheme);
         Assert.Equal("4.3", Assert.Single(SystemProgress.Install(p)).Version);
         Assert.Contains(SystemProgress.Award(p, new DateTime(2026, 12, 20)), a => a.Id == "premiere-garde");
     }
@@ -55,5 +57,28 @@ public class SystemProgressTests
         Assert.Equal(new[] { "releve", "signature", "fantome" }, earned);
         Assert.Empty(SystemProgress.Award(p, DateTime.Now));
         Assert.Contains("✓ Il y a un fantôme", string.Join("\n", Intranet.Open("intranet://ghost/succes", p).Paragraphs));
+    }
+
+    [Fact]
+    public void PersonalizationIsAvailableFromTheStartAndGrowsWithUpdates()
+    {
+        var p = new OperatorProfile();
+        Assert.True(SystemProgress.Backgrounds.Count(b => SystemProgress.Unlocked(p, b.Version)) >= 5);
+        Assert.True(SystemProgress.Available(p).Count >= 2);
+        Assert.Equal(2, SystemProgress.SoundThemes.Count(t => SystemProgress.Unlocked(p, t.Version)));
+        p.Settings.Background = "aurore";
+        Assert.Equal("lubumbashi", SystemProgress.CurrentBackground(p).Id);
+        p.Settings.Background = "circuit";
+        Assert.Equal("circuit", SystemProgress.CurrentBackground(p).Id);
+        Complete(p, 8);
+        SystemProgress.Install(p);
+        Assert.All(SystemProgress.Backgrounds, b => Assert.True(SystemProgress.Unlocked(p, b.Version)));
+        p.Settings.SoundTheme = "Rétro";
+        Assert.Equal("Rétro", SystemProgress.CurrentSoundTheme(p).Name);
+        // Every locked item names the update that brings it.
+        foreach (var b in SystemProgress.Backgrounds.Where(b => b.Version is not null)) Assert.StartsWith("Mise à jour", SystemProgress.Requirement(b.Version));
+        var bad = OperatorProfile.Deserialize("{\"Version\":1,\"Settings\":{\"Background\":\"../../etc\",\"SoundTheme\":\"x\"}}");
+        Assert.Equal("lubumbashi", bad.Settings.Background);
+        Assert.Equal("Classique", bad.Settings.SoundTheme);
     }
 }

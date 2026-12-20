@@ -32,6 +32,8 @@ const ICONS = {
 	"Sam": '<path stroke="#c491ff" d="M12 1l10 6v10l-10 6-10-6V7zM2 7l10 6 10-6m-10 6v10"/>',
 	"min": '<path d="M4 17h16"/>', "max": '<rect x="4" y="4" width="16" height="16"/>',
 	"close": '<path d="M5 5l14 14M5 19L19 5"/>',
+	"full": '<path d="M3 9V3h6M15 3h6v6M21 15v6h-6M9 21H3v-6"/>',
+	"Paramètres": '<g stroke="#9fb3c8" stroke-width="1.8"><circle cx="12" cy="12" r="3.2" fill="#9fb3c822"/><path d="M12 2v3m0 14v3M2 12h3m14 0h3M4.9 4.9l2.1 2.1m10 10 2.1 2.1M4.9 19.1 7 17m10-10 2.1-2.1"/></g>',
 	"Bloc-notes": '<g stroke="#ffcd75" stroke-width="1.8"><path fill="#ffcd7522" d="M5 2.5h10l4 4v15H5z"/><path d="M8 10h8M8 14h8M8 18h5"/></g>',
 	"Tâches": '<g stroke="#61e5dc" stroke-width="1.8"><rect x="2" y="3" width="20" height="18" rx="2" fill="#61e5dc22"/><path d="M5 16l4-5 3 3 5-7 2 3"/></g>',
 	"Cours": '<g stroke="#ffcd75" stroke-width="1.8"><path fill="#ffcd7522" d="M2 4.5q5-1.5 10 1.5 5-3 10-1.5v15q-5-1.5-10 1.5-5-3-10-1.5z"/><path d="M12 6v15"/></g>',

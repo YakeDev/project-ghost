@@ -3,6 +3,7 @@ extends PanelContainer
 const S = preload("res://Station/Desktop/style.gd")
 signal minimized
 signal closed
+signal fullscreen
 var restore := Rect2()
 var expanded := false
 var moving := false
@@ -46,8 +47,9 @@ func configure(title: String, body: Control, initial: Rect2, key := "", glyph :=
 	title_label = S.text(" "+title,15)
 	title_bar.add_child(title_label)
 	title_bar.add_child(S.spacer())
-	for spec in [["min","Réduire",minimized.emit],["max","Agrandir ou restaurer",toggle_maximize],["close","Fermer",closed.emit]]:
+	for spec in [["min","Réduire",minimized.emit],["max","Agrandir ou restaurer",toggle_maximize],["full","Plein écran (F11)",fullscreen.emit],["close","Fermer",closed.emit]]:
 		var b := S.button("",spec[2],spec[0])
+		b.name = "Window"+spec[0].capitalize()
 		b.tooltip_text = spec[1]
 		b.custom_minimum_size = Vector2(36,34)
 		title_bar.add_child(b)

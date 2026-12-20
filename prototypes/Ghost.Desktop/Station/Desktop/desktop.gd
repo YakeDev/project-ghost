@@ -7,7 +7,7 @@ const Monitor = preload("res://Station/Desktop/monitor.gd")
 const BANNER = 54
 const SHORTCUTS = ["Missions","Terminal","Fichiers","Messagerie","Alertes","Enquête","Cours"]
 ## System tools, in the Applications menu.
-const TOOLS = ["SIEM","Réseau","Bloc-notes","Tâches","Intranet"]
+const TOOLS = ["SIEM","Réseau","Bloc-notes","Tâches","Intranet","Paramètres"]
 ## Last night: NULL targets the operator's own station; the alert and the banner lead to the Terminal.
 var finale := false
 ## Builds the content of a tool window (key -> Control), provided by the station; null keeps the built-in one.
@@ -24,7 +24,14 @@ var muted := false
 var level := "Recrue"
 ## Wallpaper tint of the chosen ambience, and the installed system version.
 var tint := Color.WHITE
+## Background image chosen in the settings.
+var background := "res://Station/Desktop/lubumbashi.webp"
 var version := "4.2"
+## The window shown full screen (top bar and banner hidden), or "".
+var full := ""
+var full_was_expanded := false
+var top: PanelContainer
+var context: PopupMenu
 ## The operator's callsign, shown in the top bar.
 var user := "Opérateur"
 var px := 16
@@ -82,11 +89,14 @@ func _ready() -> void:
 	_build_notification()
 	_menu()
 	desk.resized.connect(_fit)
+	desk.gui_input.connect(_desk_input)
+	resized.connect(_place_alert)
+	_context_menu()
 	_fit()
 	open_window("Terminal")
 	open_window("Messagerie")
 	if _pending() and not session.get("dismissed",false):
-		alert.show()
+		_show_alert()
 		alert.get_node("Contents/OpenAlert").call_deferred("grab_focus")
 
 ## A new mission brings a new alert: forget that the previous one was dismissed or seen.
@@ -107,6 +117,8 @@ func _process(delta: float) -> void:
 
 func _panel() -> void:
 	var bar := S.surface(0,Color("#0c1223fa"),Color.TRANSPARENT)
+	bar.name = "TopBar"
+	top = bar
 	add_child(bar)
 	bar.set_anchors_and_offsets_preset(PRESET_TOP_WIDE)
 	bar.offset_bottom = 40
@@ -144,7 +156,7 @@ func _panel() -> void:
 	line.add_child(clock)
 	line.add_child(S.text("│",16,S.MUTED))
 	profile = S.button(user,_toggle_power)
-	profile.tooltip_text = "Réglages · "+level
+	profile.tooltip_text = "Session · "+level
 	profile.icon = _badge(S.AMBER)
 	line.add_child(profile)
 	line.add_child(S.text(" ",5))
@@ -158,7 +170,7 @@ func _badge(color: Color) -> Texture2D:
 
 func sync_settings(new_level: String, silent: bool) -> void:
 	level = new_level
-	profile.tooltip_text = "Réglages · "+level
+	profile.tooltip_text = "Session · "+level
 	muted = silent
 	audio.icon = S.icon("silence" if muted else "audio",18)
 	if windows.has("Fichiers"):
@@ -234,7 +246,6 @@ func _menu() -> void:
 	if unlocked:
 		col.add_child(S.button("Labo libre",_go.bind("lab")))
 		col.add_child(S.button("Règles de détection",_go.bind("rules")))
-	col.add_child(S.button("Réglages",_go.bind("settings")))
 	col.add_child(S.button("Ranger les fenêtres",_arrange))
 	menu.hide()
 	_power_menu()
@@ -251,7 +262,7 @@ func _power_menu() -> void:
 	power.add_child(col)
 	col.add_child(S.text(user+" · "+level,14,S.MUTED))
 	col.add_child(HSeparator.new())
-	for item in [["Réglages","settings"],["Verrouiller","lock"],["Redémarrer","restart"],["Éteindre","shutdown"]]:
+	for item in [["Paramètres","settings"],["Verrouiller","lock"],["Redémarrer","restart"],["Éteindre","shutdown"]]:
 		var b := S.button(item[0],_go_power.bind(item[1]))
 		b.name = item[1]
 		b.alignment = HORIZONTAL_ALIGNMENT_LEFT
@@ -431,6 +442,28 @@ func _alert_texts() -> void:
 func _dismiss() -> void:
 	session.dismissed = true
 	alert.hide()
+	_place_alert()
+
+## The alert card sits bottom-right above the banner, like a system notification, so it never covers a window's
+## buttons; it folds into the bell after a while.
+func _place_alert() -> void:
+	if not is_instance_valid(alert): return
+	alert.reset_size()
+	var high := alert.get_combined_minimum_size().y
+	var base := BANNER if not is_instance_valid(banner) or banner.visible else 0
+	alert.position = Vector2(size.x-maxf(325,alert.size.x)-16,size.y-base-high-12)
+	if is_instance_valid(toasts):
+		toasts.offset_bottom = -base-12-(high+10 if alert.visible else 0)
+		toasts.offset_top = toasts.offset_bottom-360
+
+func _show_alert() -> void:
+	alert.show()
+	_place_alert()
+	call_deferred("_place_alert")
+	var shown_at := Time.get_ticks_msec()
+	alert.set_meta("shown",shown_at)
+	get_tree().create_timer(25.0).timeout.connect(func():
+		if is_instance_valid(alert) and alert.visible and alert.get_meta("shown",0) == shown_at: _dismiss())
 
 func _notifications() -> void:
 	_dismiss()
@@ -463,7 +496,7 @@ func _initial(key: String) -> Rect2:
 			return Rect2(area.x*.16,area.y*.05,minf(area.x*.66,960),area.y*.86)
 		"Bloc-notes":
 			return Rect2(area.x*.52,area.y*.08,minf(area.x*.36,520),minf(area.y*.7,460))
-		"SIEM","Réseau","Fichiers","Cours":
+		"SIEM","Réseau","Fichiers","Cours","Paramètres":
 			return Rect2(area.x*.12,area.y*.05,minf(area.x*.74,1100),area.y*.86)
 		"Tâches":
 			return Rect2(area.x*.22,area.y*.14,minf(area.x*.56,700),minf(area.y*.66,440))
@@ -487,7 +520,7 @@ func _fit() -> void:
 	if shortcuts.get_combined_minimum_size().y + shortcuts.position.y > desk.size.y:
 		shortcuts.columns = 2
 		shortcuts.reset_size()
-	alert.position = Vector2(size.x-maxf(325,alert.size.x)-16,54)
+	_place_alert()
 	_place_monitor(compact)
 	for key in windows:
 		var w = windows[key]
@@ -499,6 +532,7 @@ func _fit() -> void:
 
 func _arrange() -> void:
 	menu.hide()
+	if not full.is_empty(): toggle_fullscreen(full)
 	for w in windows.values():
 		w.expanded = false
 		if w.has_meta("moved"): w.remove_meta("moved")
@@ -520,6 +554,7 @@ func open_window(key: String) -> void:
 	window.configure(key,content,_initial(key))
 	window.minimized.connect(_minimize.bind(key))
 	window.closed.connect(_close.bind(key))
+	window.fullscreen.connect(toggle_fullscreen.bind(key))
 	windows[key] = window
 	var task := S.button(key,_task.bind(key),"mail" if key=="Messagerie" else key,14)
 	task.name = key
@@ -547,6 +582,7 @@ func open_app(key: String, title: String, glyph: String, content: Control) -> vo
 	window.restore = Rect2(Vector2(40,24),(desk.size*Vector2(.82,.86)).max(window.minimum))
 	window.minimized.connect(_minimize.bind(key))
 	window.closed.connect(_close.bind(key))
+	window.fullscreen.connect(toggle_fullscreen.bind(key))
 	windows[key] = window
 	var task := S.button(title,_task.bind(key),glyph,14)
 	task.name = key
@@ -563,7 +599,15 @@ func focused_app() -> Control:
 
 ## Closes the focused application window (the screen asked to go back to the desktop).
 func close_focused_app() -> void:
-	if focused in APPS and windows.has(focused): _close(focused)
+	if focused in APPS and windows.has(focused):
+		_close(focused)
+		return
+	# The button that asked may sit in an application window that is not the focused one: close the topmost.
+	for i in range(desk.get_child_count()-1,-1,-1):
+		var n := str(desk.get_child(i).name)
+		if n in APPS and windows.has(n):
+			_close(n)
+			return
 
 func has_app(key: String) -> bool:
 	return windows.has(key)
@@ -571,11 +615,16 @@ func has_app(key: String) -> bool:
 ## New profile state after a mission or a setting: banner, alert, messages and indicators follow.
 func _tint() -> void:
 	var paper := get_node_or_null("Wallpaper")
-	if paper: paper.modulate = tint
+	if not paper: return
+	paper.modulate = tint
+	if paper.get_meta("source","") != background and ResourceLoader.exists(background):
+		paper.texture = load(background)
+		paper.set_meta("source",background)
 
 func refresh(state: Dictionary) -> void:
 	for k in state: set(k,state[k])
 	_tint()
+	if is_instance_valid(profile): profile.text = user
 	if done: unlocked = true
 	_track_alert()
 	_make_messages()
@@ -584,10 +633,14 @@ func refresh(state: Dictionary) -> void:
 	monitor.set_state(_pending(),done)
 	if windows.has("Messagerie"): _read(clampi(session.get("letter",0),0,messages.size()-1))
 	_alert_texts()
-	alert.visible = _pending() and not session.get("dismissed",false)
+	var want: bool = _pending() and not session.get("dismissed",false)
+	if want and not alert.visible: _show_alert()
+	elif not want: alert.hide()
+	_place_alert()
 	_badges()
 
 func _raise(key: String) -> void:
+	if not full.is_empty() and full != key: toggle_fullscreen(full)
 	var window = windows[key]
 	window.show()
 	desk.move_child(window,-1)
@@ -612,6 +665,7 @@ func _task(key: String) -> void:
 	else: _raise(key)
 
 func _minimize(key: String) -> void:
+	if full == key: toggle_fullscreen(key)
 	windows[key].hide()
 	focused = ""
 	for i in range(desk.get_child_count()-1,0,-1):
@@ -622,6 +676,7 @@ func _minimize(key: String) -> void:
 	_highlight()
 
 func _close(key: String) -> void:
+	if full == key: toggle_fullscreen(key)
 	_minimize(key)
 	if key in APPS: requested.emit("closed:"+key)
 	var w = windows[key]
@@ -650,8 +705,10 @@ func _input(event: InputEvent) -> void:
 
 func _unhandled_key_input(event: InputEvent) -> void:
 	if event is not InputEventKey or not event.pressed or event.echo: return
-	if event.keycode == KEY_ESCAPE:
-		if menu.visible: menu.hide()
+	if event.keycode == KEY_F11 and windows.has(focused): toggle_fullscreen(focused)
+	elif event.keycode == KEY_ESCAPE:
+		if not full.is_empty(): toggle_fullscreen(full)
+		elif menu.visible: menu.hide()
 		elif alert.visible: _dismiss()
 		elif not focused.is_empty(): _minimize(focused)
 		else: return
@@ -694,6 +751,7 @@ func notify(title: String, body: String, glyph := "", seconds := 5.0) -> void:
 		toasts.offset_top = -BANNER-12-360
 		toasts.offset_bottom = -BANNER-12
 		toasts.grow_vertical = GROW_DIRECTION_BEGIN
+		_place_alert()
 	var card := S.surface(12,Color("#101828f2"),S.AMBER if glyph == "" else S.MINT)
 	card.mouse_filter = MOUSE_FILTER_IGNORE
 	var row := S.row(10)
@@ -896,3 +954,61 @@ func _submit(input: String) -> void:
 		"mail": open_window("Messagerie")
 		"alertes": _notifications()
 		_: output.add_text("Commande inconnue. Tape aide ou ouvre la mission pour accéder au terminal d’analyse.\n")
+
+## Full screen: the window covers the whole screen, top bar and banner included; F11, Échap or the button again leave.
+func toggle_fullscreen(key: String) -> void:
+	if not windows.has(key): return
+	var window = windows[key]
+	var entering := full != key
+	if not full.is_empty() and full != key: toggle_fullscreen(full)
+	if entering:
+		# Full screen is for focus: the alert folds into the bell.
+		if alert.visible: _dismiss()
+		full = key
+		full_was_expanded = window.expanded
+		if not window.expanded: window.toggle_maximize()
+		window.show()
+		desk.move_child(window,-1)
+		focused = key
+		_highlight()
+	else:
+		full = ""
+	top.visible = full.is_empty()
+	banner.visible = full.is_empty()
+	desk.offset_top = 0 if entering else 40
+	desk.offset_bottom = 0 if entering else -BANNER
+	if not entering and not full_was_expanded and window.expanded: window.toggle_maximize()
+	window.fit()
+	_place_alert()
+	if entering: notify("Plein écran","F11 ou Échap pour revenir au bureau.","",2.0)
+
+## Right click on the desktop: what a desktop menu offers on a real computer.
+func _context_menu() -> void:
+	context = PopupMenu.new()
+	context.name = "DesktopMenu"
+	context.add_theme_stylebox_override("panel",S.box(Color("#101828f8"),S.EDGE,8,6))
+	context.add_theme_stylebox_override("hover",S.box(Color("#1a2740"),S.AMBER,6,4))
+	context.add_theme_color_override("font_color",S.INK)
+	context.add_theme_color_override("font_hover_color",S.AMBER)
+	context.add_theme_font_override("font",S.FONT)
+	context.add_theme_font_size_override("font_size",15)
+	add_child(context)
+	for item in ["Changer le fond d’écran","Paramètres","Ouvrir un terminal","Ranger les fenêtres","Réduire toutes les fenêtres"]:
+		context.add_item(item)
+	context.id_pressed.connect(_context_pick)
+
+func _desk_input(event: InputEvent) -> void:
+	if event is InputEventMouseButton and event.pressed and event.button_index == MOUSE_BUTTON_RIGHT:
+		context.position = Vector2i(event.global_position)
+		context.reset_size()
+		context.popup()
+		accept_event()
+
+func _context_pick(id: int) -> void:
+	match id:
+		0: requested.emit("wallpaper")
+		1: open_window("Paramètres")
+		2: open_window("Terminal")
+		3: _arrange()
+		4:
+			for key in windows.keys(): _minimize(key)

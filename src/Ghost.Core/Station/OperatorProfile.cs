@@ -33,6 +33,10 @@ public sealed class StationSettings
     public int LockAfterMinutes { get; set; } = 10;
     /// <summary>Desktop ambience (see SystemProgress.Ambiences).</summary>
     public string Wallpaper { get; set; } = "Nuit";
+    /// <summary>Desktop background image (see SystemProgress.Backgrounds).</summary>
+    public string Background { get; set; } = "lubumbashi";
+    /// <summary>Interface sound theme (see SystemProgress.SoundThemes).</summary>
+    public string SoundTheme { get; set; } = "Classique";
 }
 
 /// <summary>
@@ -186,6 +190,8 @@ public sealed class OperatorProfile
         FinaleFound = (FinaleFound ?? new()).Where(d => d is { Length: <= 16 }).Distinct().Take(8).ToList();
         Discoveries = (Discoveries ?? new()).Where(d => d is { Length: <= 32 }).Distinct().Take(32).ToList();
         Settings.Wallpaper = Settings.Wallpaper is { Length: > 0 and <= 20 } ? Settings.Wallpaper : "Nuit";
+        Settings.Background = SystemProgress.Backgrounds.Any(b => b.Id == Settings.Background) ? Settings.Background! : "lubumbashi";
+        Settings.SoundTheme = SystemProgress.SoundThemes.Any(t => t.Name == Settings.SoundTheme) ? Settings.SoundTheme! : "Classique";
         Notes = (Notes ?? "").Length > MaxNotes ? Notes![..MaxNotes] : Notes ?? "";
         if (Active is not null && !MissionRun.TryRestore(Active, out _)) Active = null;
         return this;
