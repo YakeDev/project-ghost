@@ -1,15 +1,24 @@
-name: GHOST spike verification
+name: GHOST verification
 on:
+  push:
+    branches: [main]
+    paths-ignore: ['docs/**', 'design/**', '**/*.md']
+  pull_request:
+    paths-ignore: ['docs/**', 'design/**', '**/*.md']
   workflow_dispatch:
 permissions:
   contents: read
 concurrency:
-  group: ghost-spike-${{ github.ref }}
+  group: ghost-verify-${{ github.ref }}
   cancel-in-progress: true
+env:
+  DOTNET_CLI_TELEMETRY_OPTOUT: '1'
+  DOTNET_NOLOGO: '1'
+  TESTINGPLATFORM_TELEMETRY_OPTOUT: '1'
 jobs:
   verify:
     runs-on: ubuntu-latest
-    timeout-minutes: 8
+    timeout-minutes: 10
     steps:
       - uses: actions/checkout@v4
         with:
@@ -17,11 +26,16 @@ jobs:
       - uses: actions/setup-dotnet@v4
         with:
           dotnet-version: '10.0.x'
-      - name: Record SDK
-        run: dotnet --info
-      - name: Build core and console
+      - name: Build core, console and tests
         run: dotnet build Ghost.slnx --configuration Release
-      - name: Run terminal and storage checks
-        run: dotnet run --project tests/Ghost.Core.Checks --configuration Release --no-build
-      - name: Compile Godot C sharp client
+      - name: Run core checks (xUnit)
+        run: dotnet test --solution Ghost.slnx --configuration Release --no-build -- --report-trx --coverage --coverage-output-format cobertura
+      - name: Compile Godot C# client
         run: dotnet build prototypes/Ghost.Desktop/Ghost.Desktop.csproj
+      - name: Keep test results
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: test-results
+          path: tests/**/TestResults/
+          retention-days: 7
