@@ -475,7 +475,9 @@ public partial class CampaignWorkspace : Control
         }
         Refresh();
         var commandRow = new HBoxContainer(); card.AddChild(commandRow);
-        var prompt = Text("operator@ghost:~$", 14, Accent); prompt.AddThemeFontOverride("font", mono); commandRow.AddChild(prompt);
+        var prompt = Text("operator@ghost:~$", 14, Accent); prompt.AddThemeFontOverride("font", mono);
+        // Autowrap inside an HBox gives the label zero width: it wrapped one letter per line and stretched the row.
+        prompt.AutowrapMode = TextServer.AutowrapMode.Off; prompt.VerticalAlignment = VerticalAlignment.Center; commandRow.AddChild(prompt);
         var input = new LineEdit { MaxLength = 256, PlaceholderText = L("Commande", "Command"), CustomMinimumSize = new Vector2(0, 40), SizeFlagsHorizontal = SizeFlags.ExpandFill };
         input.AddThemeFontOverride("font", mono); input.Text = _terminalDraft;
         input.TextChanged += value => _terminalDraft = value;

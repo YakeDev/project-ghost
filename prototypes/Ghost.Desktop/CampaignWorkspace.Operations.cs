@@ -50,7 +50,9 @@ public partial class CampaignWorkspace
         transcript.AddThemeColorOverride("default_color", Color.FromHtml("#E8F0F5"));
         panel.AddChild(transcript);
         var row = new HBoxContainer(); shell.AddChild(row);
-        var prompt = Text("operator@kivu-gw$", 14, Accent); prompt.AddThemeFontOverride("font", mono); row.AddChild(prompt);
+        var prompt = Text("operator@kivu-gw$", 14, Accent); prompt.AddThemeFontOverride("font", mono);
+        // Autowrap inside an HBox gives the label zero width: it wrapped one letter per line and stretched the row.
+        prompt.AutowrapMode = TextServer.AutowrapMode.Off; prompt.VerticalAlignment = VerticalAlignment.Center; row.AddChild(prompt);
         var input = new LineEdit { MaxLength = Ghost.Core.Shell.ShellParser.MaxInputLength, PlaceholderText = "grep Failed /var/log/auth.log | wc -l",
             CustomMinimumSize = new Vector2(0, 40), SizeFlagsHorizontal = SizeFlags.ExpandFill };
         input.AddThemeFontOverride("font", mono); row.AddChild(input);
