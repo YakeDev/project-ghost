@@ -199,9 +199,23 @@ public partial class StationApp : Control
 
     private Godot.Collections.Dictionary DesktopState()
     {
+        if (FinaleActive)
+            return new Godot.Collections.Dictionary
+            {
+                ["done"] = false, ["unlocked"] = true, ["active"] = false, ["finale"] = true,
+                ["objective"] = "Ton propre poste est visé : ouvre le Terminal, tape « enquete », puis prouve et neutralise.",
+                ["tint"] = Color.FromHtml(SystemProgress.CurrentAmbience(Profile).Tint),
+                ["version"] = Profile.OsVersion,
+                ["mission"] = new Godot.Collections.Dictionary
+                {
+                    ["code"] = "NULL", ["title"] = "Dernière garde", ["client"] = "GHOST", ["site"] = "poste-" + Home.User,
+                    ["severity"] = "critique", ["alert"] = "Sorties bloquées répétées depuis ton propre poste",
+                },
+            };
         var (_, blueprint) = DesktopMission();
         return new Godot.Collections.Dictionary
         {
+            ["finale"] = false,
             ["done"] = Profile.Active is null && NextMission() is null,
             ["unlocked"] = Profile.Completed("OP-01"),
             ["active"] = Profile.Active is not null,
@@ -285,7 +299,7 @@ public partial class StationApp : Control
             var user = OperatorCard.CleanCallsign(Profile.Callsign).ToLowerInvariant();
             if (_home is null || _home.User != (user.Length >= 2 ? user.Replace('_', '-') : "operateur"))
             {
-                _home = new HomeStation(Profile.Callsign, Profile.Missions.Where(m => m.Value.Completions > 0).Select(m => m.Key).ToArray(), _bootedAt);
+                _home = new HomeStation(Profile.Callsign, Profile.Missions.Where(m => m.Value.Completions > 0).Select(m => m.Key).ToArray(), _bootedAt, Finale);
                 _home.Route += route => CallDeferred(MethodName.OpenRoute, route);
                 _home.Discovered += found =>
                 {
@@ -303,6 +317,14 @@ public partial class StationApp : Control
     /// <summary>Installs the system updates and records the achievements the profile now deserves, with notifications.</summary>
     private void CheckProgress()
     {
+        if (Profile.Active is null && Finale.Begin())
+        {
+            Save();
+            _home = null;
+            Notify("Alerte critique · ton propre poste", "Sorties bloquées répétées depuis poste-" + Home.User + ". Ouvre le Terminal et tape « enquete ».", "Alertes");
+            StationAudio.Play(Cue.Alert);
+            if (DesktopAlive) _desktop!.Call("refresh", DesktopState());
+        }
         var updates = SystemProgress.Install(Profile);
         var earned = SystemProgress.Award(Profile, DateTime.Now);
         if (updates.Count == 0 && earned.Count == 0) return;
@@ -320,18 +342,57 @@ public partial class StationApp : Control
         switch (key)
         {
             case "Terminal":
-                var home = Home;
-                var terminal = new TerminalView(home.Execute,
-                    t => Ghost.Core.Shell.ShellCompletion.Complete(t, home.CommandNames, home.VisiblePaths(), home.WorkingDirectory),
-                    home.Prompt);
+                // Through Home each time: the machine is rebuilt when the finale begins, the open terminal follows it.
+                var terminal = new TerminalView(t => Home.Execute(t),
+                    t => Ghost.Core.Shell.ShellCompletion.Complete(t, Home.CommandNames, Home.VisiblePaths(), Home.WorkingDirectory),
+                    () => Home.Prompt());
                 terminal.Print($"GHOST/OS {Profile.OsVersion} · ghsh 1.4 · tape « aide » ou « cat LISEZMOI.txt ». Ce terminal est simulé : rien ne sort du poste.", Faint);
                 return terminal;
             case "Bloc-notes": return new NotepadView(this);
-            case "Tâches": return new TaskManagerView(Home);
+            case "Fichiers": return new EvidenceExplorerView(this, CurrentCase());
+            case "SIEM": return new SiemView(CurrentCase());
+            case "Réseau": return new CaptureView(CurrentCase());
+            case "Tâches": return new TaskManagerView(() => Home);
             case "Intranet": return new BrowserView(this);
             default: return null;
         }
     }
+
+    /// <summary>The evidence the investigation tools show: the mission in progress, else the last case closed.</summary>
+    public CaseFiles? CurrentCase()
+    {
+        if (MissionRun.TryRestore(Profile.Active, out var run) && run is not null)
+            return new CaseFiles(run.Blueprint.Code, run.Blueprint.Title, run.Blueprint.Scenario.Files);
+        var last = MissionCatalog.All.LastOrDefault(d => Profile.Completed(d.Id));
+        if (last is null) return null;
+        var seed = Profile.Missions.TryGetValue(last.Id, out var record) && record.LastSeed > 0 ? record.LastSeed : 1UL;
+        var blueprint = last.Build(seed);
+        return new CaseFiles(blueprint.Code, blueprint.Title, blueprint.Scenario.Files);
+    }
+
+    private NullFinale? _finale;
+    public NullFinale Finale
+    {
+        get
+        {
+            if (_finale is null)
+            {
+                _finale = new NullFinale(Profile);
+                _finale.Progress += step =>
+                {
+                    Save();
+                    if (_finale.Done)
+                    {
+                        CallDeferred(MethodName.Notify, "Echo", "Incident clos. Tu as défendu ton propre poste sans jamais répondre à l'intrus. C'est exactement ce qu'on attendait de toi.", "Echo");
+                        CallDeferred(MethodName.CheckProgress);
+                    }
+                };
+            }
+            return _finale;
+        }
+    }
+
+    private bool FinaleActive => Finale.Active && Profile.Active is null;
 
     /// <summary>Opens what a shell shortcut asked for (mission, missions, mail, notes, tasks, browser).</summary>
     private void OpenRoute(string route)
@@ -340,6 +401,8 @@ public partial class StationApp : Control
         switch (route)
         {
             case "continue": _desktop!.Call("_continue"); break;
+            case "siem": _desktop!.Call("open_window", "SIEM"); break;
+            case "network": _desktop!.Call("open_window", "Réseau"); break;
             case "missions": ShowHub(); break;
             case "mail": _desktop!.Call("open_window", "Messagerie"); break;
             case "notes": _desktop!.Call("open_window", "Bloc-notes"); break;
@@ -418,13 +481,28 @@ public partial class StationApp : Control
         var run = new MissionRun(definition, seed ?? (ulong)DateTime.UtcNow.Ticks, guidance);
         Profile.Active = run.Checkpoint();
         Save();
+        Listen(run);
         Show(new Workstation(this, run));
     }
 
     public void ResumeMission()
     {
-        if (MissionRun.TryRestore(Profile.Active, out var run)) Show(new Workstation(this, run!));
+        if (MissionRun.TryRestore(Profile.Active, out var run)) { Listen(run!); Show(new Workstation(this, run!)); }
         else { Profile.Active = null; Save(); ShowHub(); }
+    }
+
+    /// <summary>Team chat during a mission: each stage brings the team's messages as desktop notifications.</summary>
+    private void Listen(MissionRun run)
+    {
+        run.StageChanged += stage =>
+        {
+            if (!DesktopAlive) return;
+            foreach (var message in run.Blueprint.Story.Where(m => m.Stage == stage))
+            {
+                var from = message.From.Length > 1 ? message.From[..1] + message.From[1..].ToLowerInvariant() : message.From;
+                CallDeferred(MethodName.Notify, from + " · " + run.Blueprint.Code, message.Text, from);
+            }
+        };
     }
 
     public void OpenLab() => Show(new LabScreen(this));
@@ -594,6 +672,41 @@ public partial class StationApp : Control
                 _desktop.Call("open_window", "Bloc-notes");
                 _desktop.Call("open_window", "Tâches");
                 _desktop.Call("notify", "Certification obtenue", "T1 · Trieur d'alertes", "Missions", 30.0);
+            }
+        }
+        else if (scene is "desktop-siem" or "desktop-reseau" or "desktop-preuves" or "desktop-final")
+        {
+            Profile.Callsign = "KERA-7";
+            var done = scene == "desktop-final" ? MissionCatalog.All.Count : 1;
+            foreach (var d in MissionCatalog.All.Take(done)) Profile.Missions[d.Id] = new MissionRecord { Runs = 1, Completions = 1, BestGrade = "A", LastSeed = 7 };
+            ShowDesktop();
+            await ToSignal(GetTree(), SceneTree.SignalName.ProcessFrame);
+            Node? Win(string key) => _desktop?.Get("windows").AsGodotDictionary().TryGetValue(key, out var w) == true ? w.AsGodotObject() as Node : null;
+            var attacker = NightShiftMission.Instance.Build(7).Scenario.Objectives[0].Expected;
+            if (scene == "desktop-siem")
+            {
+                _desktop!.Call("open_window", "SIEM");
+                (Win("SIEM")?.Get("content").AsGodotObject() as SiemView)?.Search("process:sshd Failed");
+            }
+            else if (scene == "desktop-reseau")
+            {
+                _desktop!.Call("open_window", "Réseau");
+                (Win("Réseau")?.Get("content").AsGodotObject() as CaptureView)?.Filter($"ip.addr=={attacker} && tcp.port==22");
+            }
+            else if (scene == "desktop-preuves") _desktop!.Call("open_window", "Fichiers");
+            else
+            {
+                await ToSignal(GetTree(), SceneTree.SignalName.ProcessFrame);
+                await ToSignal(GetTree(), SceneTree.SignalName.ProcessFrame);
+                if (Win("Terminal")?.Get("content").AsGodotObject() is TerminalView term)
+                {
+                    _desktop!.Call("_raise", "Terminal");
+                    Win("Terminal")!.Call("snap", "left");
+                    term.Run("enquete");
+                    term.Run("journalctl -u firewall");
+                    term.Run("ps aux | grep nul1d");
+                    term.Run("signaler 1 6660");
+                }
             }
         }
         else if (scene == "lock")
@@ -849,6 +962,26 @@ public partial class StationApp : Control
         await ToSignal(GetTree(), SceneTree.SignalName.ProcessFrame);
         ShowHub();
         await ToSignal(GetTree(), SceneTree.SignalName.ProcessFrame);
+        // Investigation tools load the last case; the finale starts when every case is closed and ends on the desktop terminal.
+        Profile.Active = null;
+        ShowDesktop();
+        await ToSignal(GetTree(), SceneTree.SignalName.ProcessFrame);
+        foreach (var (key, type) in new[] { ("Fichiers", typeof(EvidenceExplorerView)), ("SIEM", typeof(SiemView)), ("Réseau", typeof(CaptureView)) })
+        {
+            _desktop?.Call("open_window", key);
+            var content = _desktop?.Get("windows").AsGodotDictionary()[key].AsGodotObject() is Node w ? w.Get("content").AsGodotObject() : null;
+            if (content?.GetType() != type) failures.Add("investigation window " + key);
+        }
+        if (CurrentCase() is not { Files.Count: > 0 }) failures.Add("no case for the investigation tools");
+        foreach (var d in MissionCatalog.All) Profile.Missions[d.Id] = new MissionRecord { Runs = 1, Completions = 1, BestGrade = "A", LastSeed = 3 };
+        CheckProgress();
+        await ToSignal(GetTree(), SceneTree.SignalName.ProcessFrame);
+        if (!Finale.Active || _desktop?.Get("finale").AsBool() != true) failures.Add("finale did not start on the desktop");
+        foreach (var command in new[] { "signaler 1 6660", "signaler 2 " + NullFinale.Persistence, "signaler 3 " + NullFinale.Relay, "quarantaine " + NullFinale.Persistence, "kill 6660" })
+            Home.Execute(command);
+        await ToSignal(GetTree(), SceneTree.SignalName.ProcessFrame);
+        await ToSignal(GetTree(), SceneTree.SignalName.ProcessFrame);
+        if (!Finale.Done || !Profile.Achievements.ContainsKey("derniere-garde")) failures.Add("finale did not close");
         if (ProfileFingerprint() != before) failures.Add("the real profile on disk changed");
         foreach (var f in failures) GD.PrintErr("GHOST_STATION_SELFTEST_FAILURE " + f);
         var outcome = run.Outcome();

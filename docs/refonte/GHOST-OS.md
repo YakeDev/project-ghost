@@ -67,3 +67,20 @@ Vérification : `dotnet test` (665 tests), `test_desktop.gd` (ancrage, Alt+Tab, 
 ![Connexion](captures/pc-login-1366.png)
 ![Terminal du poste](captures/pc-desktop-terminal-1920.png)
 ![Outils](captures/pc-desktop-outils-1366.png)
+
+## Outils d'enquête et dernière garde
+
+Branche `claude/ghost-os-investigation`, sur #37.
+
+- **Fichiers** devient un explorateur de preuves : arborescence du dossier en cours (sinon du dernier dossier clos), contenu en lecture seule, et « Vers le bloc-notes » copie les lignes choisies avec leur fichier.
+- **SIEM** : chaque ligne de journal devient un événement (formats syslog, Apache, Windows). Requête `process:sshd Failed -user:root`, `ip:203.0.113.*`, `status:404` ; chronologie par heure, sources et comptes principaux.
+- **Réseau** : capture reconstituée à partir des journaux (une ligne = le paquet qui l'a provoquée). Filtres `ip.addr==`, `ip.src==`, `ip.dst==`, `tcp.port==`, `proto==`, `!=`, `&&` ; tableau des conversations. Analyse seulement.
+- **Chat d'équipe** : à chaque étape d'une mission ouverte en fenêtre, les messages d'Echo, Mira et Sam arrivent en notifications.
+- **Dernière garde** : quand les huit dossiers sont clos, NULL installe une fausse extension SIEM sur le poste du joueur. Alerte critique, bandeau vers le Terminal. Le joueur prouve trois faits avec `ps aux`, `journalctl`, `grep -r` (`signaler <n°> <réponse>`, `indice <n°>`), met la persistance en quarantaine, puis arrête le processus (dans cet ordre : un service `Restart=always` le relance sinon). Côté défense uniquement : on ne contacte ni n'attaque l'intrus. La progression est sauvegardée ; succès « Dernière garde ».
+
+Vérification : 672 tests (`EvidenceTests`, `NullFinaleTests`), selftest (fenêtres d'enquête, final de bout en bout), `test_desktop.gd`. Captures : scènes `desktop-siem`, `desktop-reseau`, `desktop-preuves`, `desktop-final`.
+
+![SIEM](captures/pc-desktop-siem-1366.png)
+![Réseau](captures/pc-desktop-reseau-1366.png)
+![Preuves](captures/pc-desktop-preuves-1366.png)
+![Dernière garde](captures/pc-desktop-final-1366.png)

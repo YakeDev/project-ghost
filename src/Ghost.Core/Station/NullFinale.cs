@@ -72,7 +72,7 @@ public sealed class NullFinale
         if (!string.Equals(answer, q.Answer, StringComparison.OrdinalIgnoreCase))
             return ShellResult.Fail(ShellStatus.InvalidArguments, $"Echo : « {answer} » ne tient pas. Reprends la preuve. (indice {q.Id})");
         Mark(q.Id);
-        return ShellResult.Ok($"Echo : confirmé. {q.Text.Split('?')[0]} ? {q.Answer}.");
+        return ShellResult.Ok($"Echo : confirmé, question {q.Id} : {q.Answer}. " + (Questions.All(x => Found(x.Id)) ? "Les faits sont établis. Neutralise maintenant." : "Continue."));
     }
 
     internal ShellResult Hint(IReadOnlyList<string> args)

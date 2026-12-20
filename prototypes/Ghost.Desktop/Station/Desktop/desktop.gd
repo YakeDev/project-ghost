@@ -7,7 +7,9 @@ const Monitor = preload("res://Station/Desktop/monitor.gd")
 const BANNER = 54
 const SHORTCUTS = ["Missions","Terminal","Fichiers","Messagerie","Alertes","Enquête"]
 ## System tools, in the Applications menu.
-const TOOLS = ["Bloc-notes","Tâches","Intranet"]
+const TOOLS = ["SIEM","Réseau","Bloc-notes","Tâches","Intranet"]
+## Last night: NULL targets the operator's own station; the alert and the banner lead to the Terminal.
+var finale := false
 ## Builds the content of a tool window (key -> Control), provided by the station; null keeps the built-in one.
 var factory: Callable
 var session: Dictionary = {}
@@ -159,7 +161,9 @@ func sync_settings(new_level: String, silent: bool) -> void:
 	profile.tooltip_text = "Réglages · "+level
 	muted = silent
 	audio.icon = S.icon("silence" if muted else "audio",18)
-	if windows.has("Fichiers"): windows.Fichiers.find_child("FileLevel",true,false).text = "Dossier local · "+level
+	if windows.has("Fichiers"):
+		var label = windows.Fichiers.find_child("FileLevel",true,false)
+		if label: label.text = "Dossier local · "+level
 
 func _mute() -> void:
 	muted = not muted
@@ -206,20 +210,23 @@ func _menu() -> void:
 	add_child(menu)
 	menu.name = "Applications"
 	menu.position = Vector2(10,44)
-	menu.custom_minimum_size.x = 250
+	menu.custom_minimum_size.x = 330
 	var col := S.column(3)
 	menu.add_child(col)
-	for key in SHORTCUTS:
-		var b := S.button(key,_launch.bind(key),key)
-		b.alignment = HORIZONTAL_ALIGNMENT_LEFT
-		col.add_child(b)
-	col.add_child(HSeparator.new())
-	for key in TOOLS:
-		var t := S.button(key,_launch.bind(key),key)
-		t.name = "Menu"+key
-		t.alignment = HORIZONTAL_ALIGNMENT_LEFT
-		col.add_child(t)
-	col.add_child(HSeparator.new())
+	# Two columns keep the menu on screen at 1008 × 602 even with every tool listed.
+	for group in [SHORTCUTS,TOOLS]:
+		var grid := GridContainer.new()
+		grid.columns = 2
+		grid.add_theme_constant_override("h_separation",4)
+		grid.add_theme_constant_override("v_separation",2)
+		col.add_child(grid)
+		for key in group:
+			var b := S.button(key,_launch.bind(key),key)
+			b.name = "Menu"+key
+			b.alignment = HORIZONTAL_ALIGNMENT_LEFT
+			b.size_flags_horizontal = SIZE_EXPAND_FILL
+			grid.add_child(b)
+		col.add_child(HSeparator.new())
 	col.add_child(S.button("Mode concentration",_continue))
 	if unlocked:
 		col.add_child(S.button("Labo libre",_go.bind("lab")))
@@ -275,7 +282,7 @@ func _launch(key: String) -> void:
 func _toggle_menu() -> void:
 	power.hide()
 	menu.visible = not menu.visible
-	if menu.visible: menu.get_child(0).get_child(0).grab_focus()
+	if menu.visible: menu.get_child(0).get_child(0).get_child(0).grab_focus()
 
 ## Darkens the wallpaper: a light veil everywhere, stronger behind the icons on the left and behind the banner.
 func _scrim() -> void:
@@ -370,7 +377,7 @@ func next_step() -> String:
 func _update_banner() -> void:
 	banner_text.text = next_step()
 	banner_text.tooltip_text = banner_text.text
-	banner_action.text = "  Reprendre  ›  " if active else "  Missions  ›  " if done else "  Ouvrir l’alerte  ›  "
+	banner_action.text = "  Terminal  ›  " if finale else "  Reprendre  ›  " if active else "  Missions  ›  " if done else "  Ouvrir l’alerte  ›  "
 
 func _build_notification() -> void:
 	alert = S.surface(13)
@@ -432,6 +439,9 @@ func _continue() -> void:
 	_dismiss()
 	session.seen = true
 	_badges()
+	if finale:
+		open_window("Terminal")
+		return
 	_go("missions" if done and not active else "continue")
 
 func _initial(key: String) -> Rect2:
@@ -450,6 +460,8 @@ func _initial(key: String) -> Rect2:
 			return Rect2(area.x*.16,area.y*.05,minf(area.x*.66,960),area.y*.86)
 		"Bloc-notes":
 			return Rect2(area.x*.52,area.y*.08,minf(area.x*.36,520),minf(area.y*.7,460))
+		"SIEM","Réseau","Fichiers":
+			return Rect2(area.x*.12,area.y*.05,minf(area.x*.74,1100),area.y*.86)
 		"Tâches":
 			return Rect2(area.x*.22,area.y*.14,minf(area.x*.56,700),minf(area.y*.66,440))
 		_:
