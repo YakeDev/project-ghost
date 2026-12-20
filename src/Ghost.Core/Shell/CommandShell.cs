@@ -42,7 +42,7 @@ public sealed class CommandShell
         return new Dictionary<string, string>(StringComparer.Ordinal)
         {
             ["HOME"] = home, ["USER"] = user, ["PWD"] = _fileSystem?.WorkingDirectory ?? home,
-            ["HOSTNAME"] = "soc-collecteur", ["SHELL"] = "/bin/ghsh", ["LANG"] = "fr_FR.UTF-8"
+            ["HOSTNAME"] = _fileSystem?.Read("/etc/hostname") is { IsSuccess: true } h && h.Output.Trim().Length > 0 ? h.Output.Trim() : "soc-collecteur", ["SHELL"] = "/bin/ghsh", ["LANG"] = "fr_FR.UTF-8"
         };
     }
 

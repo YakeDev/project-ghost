@@ -6,6 +6,10 @@ const DeskWindow = preload("res://Station/Desktop/desk_window.gd")
 const Monitor = preload("res://Station/Desktop/monitor.gd")
 const BANNER = 54
 const SHORTCUTS = ["Missions","Terminal","Fichiers","Messagerie","Alertes","Enquête"]
+## System tools, in the Applications menu.
+const TOOLS = ["Bloc-notes","Tâches","Intranet"]
+## Builds the content of a tool window (key -> Control), provided by the station; null keeps the built-in one.
+var factory: Callable
 var session: Dictionary = {}
 ## No new mission waiting: every available operation is done.
 var done := false
@@ -109,9 +113,15 @@ func _panel() -> void:
 	line.add_child(brand)
 	line.add_child(S.text("│",16,S.MUTED))
 	line.add_child(S.button("Applications ▾",_toggle_menu))
+	# The taskbar scrolls instead of pushing the clock off screen when many windows are open.
+	var strip := ScrollContainer.new()
+	strip.size_flags_horizontal = SIZE_EXPAND_FILL
+	strip.vertical_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
+	strip.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_SHOW_NEVER
+	line.add_child(strip)
 	tasks = S.row(2)
-	tasks.size_flags_horizontal = SIZE_EXPAND_FILL
-	line.add_child(tasks)
+	tasks.size_flags_vertical = SIZE_EXPAND_FILL
+	strip.add_child(tasks)
 	var net := S.button("",func(): open_window("Fichiers"),"wifi")
 	net.tooltip_text = "Simulation locale · Consulter le périmètre"
 	line.add_child(net)
@@ -198,6 +208,12 @@ func _menu() -> void:
 		var b := S.button(key,_launch.bind(key),key)
 		b.alignment = HORIZONTAL_ALIGNMENT_LEFT
 		col.add_child(b)
+	col.add_child(HSeparator.new())
+	for key in TOOLS:
+		var t := S.button(key,_launch.bind(key),key)
+		t.name = "Menu"+key
+		t.alignment = HORIZONTAL_ALIGNMENT_LEFT
+		col.add_child(t)
 	col.add_child(HSeparator.new())
 	col.add_child(S.button("Mode concentration",_continue))
 	if unlocked:
@@ -425,6 +441,12 @@ func _initial(key: String) -> Rect2:
 			var high := maxf(185+f*8,area.y*.215)
 			var top := _initial("Messagerie").end.y + 14
 			return Rect2(area.x*.245,minf(area.y-high-8,maxf(top,area.y*.653)),maxf(556,area.x*.41),high)
+		"Intranet":
+			return Rect2(area.x*.16,area.y*.05,minf(area.x*.66,960),area.y*.86)
+		"Bloc-notes":
+			return Rect2(area.x*.52,area.y*.08,minf(area.x*.36,520),minf(area.y*.7,460))
+		"Tâches":
+			return Rect2(area.x*.22,area.y*.14,minf(area.x*.56,700),minf(area.y*.66,440))
 		_:
 			return Rect2(area.x*.30,area.y*.22,540,320)
 
@@ -461,11 +483,13 @@ func open_window(key: String) -> void:
 		_raise(key)
 		return
 	var window := DeskWindow.new()
-	var content: Control
-	match key:
-		"Messagerie": content = _mail()
-		"Terminal": content = _terminal()
-		_: content = _dossier(key)
+	var content: Control = null
+	if factory.is_valid(): content = factory.call(key)
+	if content == null:
+		match key:
+			"Messagerie": content = _mail()
+			"Terminal": content = _terminal()
+			_: content = _dossier(key)
 	desk.add_child(window)
 	window.configure(key,content,_initial(key))
 	window.minimized.connect(_minimize.bind(key))
@@ -538,7 +562,9 @@ func _raise(key: String) -> void:
 	desk.move_child(window,-1)
 	focused = key
 	_highlight()
-	if key == "Terminal": command.grab_focus()
+	var content = window.content
+	if is_instance_valid(command) and content.is_ancestor_of(command): command.grab_focus()
+	elif content.has_method("Focus"): content.call("Focus")
 	elif is_instance_valid(command) and command.has_focus(): command.release_focus()
 
 func _highlight() -> void:
@@ -598,11 +624,64 @@ func _unhandled_key_input(event: InputEvent) -> void:
 		elif alert.visible: _dismiss()
 		elif not focused.is_empty(): _minimize(focused)
 		else: return
+	elif event.alt_pressed and event.keycode == KEY_TAB: cycle(-1 if event.shift_pressed else 1)
+	elif event.meta_pressed and event.keycode in [KEY_LEFT,KEY_RIGHT,KEY_UP,KEY_DOWN] and windows.has(focused):
+		windows[focused].snap({KEY_LEFT:"left",KEY_RIGHT:"right",KEY_UP:"max",KEY_DOWN:"restore"}[event.keycode])
 	elif event.alt_pressed and event.keycode == KEY_M: _launch("Messagerie")
 	elif event.alt_pressed and event.keycode == KEY_T: _launch("Terminal")
 	elif event.alt_pressed and event.keycode == KEY_A: _notifications()
 	else: return
 	accept_event()
+
+## Alt+Tab: brings the next visible (or minimized) window to the front and names it briefly.
+func cycle(direction := 1) -> void:
+	var keys: Array = []
+	for i in range(desk.get_child_count()-1,-1,-1):
+		var n := str(desk.get_child(i).name)
+		if windows.has(n): keys.append(n)
+	if keys.is_empty(): return
+	var at := keys.find(focused)
+	var next: String = keys[posmod(at + direction, keys.size())] if at >= 0 else keys[0]
+	if keys.size() > 1 and next == focused: next = keys[1]
+	_raise(next)
+	notify(labels.get(next,next),"Alt+Tab pour passer à la fenêtre suivante","",1.2)
+
+var toasts: VBoxContainer
+
+## A notification in the top-right corner, like a real desktop: a title, a line, and it fades after a few seconds.
+func notify(title: String, body: String, glyph := "", seconds := 5.0) -> void:
+	if not is_instance_valid(toasts):
+		# Bottom-right, above the next-step banner, like the notifications of a desktop system.
+		toasts = S.column(8)
+		toasts.name = "Toasts"
+		toasts.mouse_filter = MOUSE_FILTER_IGNORE
+		toasts.alignment = BoxContainer.ALIGNMENT_END
+		add_child(toasts)
+		toasts.set_anchors_preset(PRESET_BOTTOM_RIGHT)
+		toasts.offset_left = -356
+		toasts.offset_right = -16
+		toasts.offset_top = -BANNER-12-360
+		toasts.offset_bottom = -BANNER-12
+	var card := S.surface(12,Color("#101828f2"),S.AMBER if glyph == "" else S.MINT)
+	card.mouse_filter = MOUSE_FILTER_IGNORE
+	var row := S.row(10)
+	card.add_child(row)
+	if not glyph.is_empty():
+		var mark := TextureRect.new()
+		mark.texture = S.icon(glyph,24)
+		mark.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
+		row.add_child(mark)
+	var col := S.column(2)
+	col.size_flags_horizontal = SIZE_EXPAND_FILL
+	row.add_child(col)
+	col.add_child(S.text(title,15,S.INK,true))
+	if not body.is_empty(): col.add_child(S.text(body,13,S.MUTED,false,true))
+	toasts.add_child(card)
+	while toasts.get_child_count() > 3: toasts.get_child(0).free()
+	var tween := card.create_tween()
+	tween.tween_interval(seconds)
+	tween.tween_property(card,"modulate:a",0.0,0.4)
+	tween.tween_callback(card.queue_free)
 
 func _make_messages() -> void:
 	var subject := "Première garde"

@@ -64,6 +64,9 @@ public sealed class OperatorProfile
     public Dictionary<string, string> Certificates { get; set; } = new(StringComparer.Ordinal);
     /// <summary>Name shown on the operator card (letters, digits, - and _).</summary>
     public string Callsign { get; set; } = "";
+    /// <summary>The station's notepad, kept between sessions.</summary>
+    public string Notes { get; set; } = "";
+    public const int MaxNotes = 32 * 1024;
 
     public bool Completed(string missionId) => Missions.TryGetValue(missionId, out var m) && m.Completions > 0;
 
@@ -160,6 +163,7 @@ public sealed class OperatorProfile
         Certificates = new Dictionary<string, string>((Certificates ?? new()).Where(p => p.Key is { Length: <= 32 } && p.Value is { Length: <= 10 })
             .Take(32), StringComparer.Ordinal);
         Callsign = OperatorCard.CleanCallsign(Callsign);
+        Notes = (Notes ?? "").Length > MaxNotes ? Notes![..MaxNotes] : Notes ?? "";
         if (Active is not null && !MissionRun.TryRestore(Active, out _)) Active = null;
         return this;
     }

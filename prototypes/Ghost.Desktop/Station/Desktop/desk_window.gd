@@ -114,11 +114,45 @@ func resize_by(delta: Vector2) -> void:
 	position = rect.position
 	size = rect.size
 
+## Half-screen or full-screen placement, like Windows Snap: "left", "right", "max", "restore".
+var snapped := ""
+func snap(side: String) -> void:
+	var bounds: Vector2 = get_parent_control().size
+	if side == "max":
+		if not expanded: toggle_maximize()
+		return
+	if side == "restore":
+		if expanded: toggle_maximize()
+		elif not snapped.is_empty():
+			position = restore.position
+			size = restore.size
+			snapped = ""
+			fit()
+		return
+	if expanded: toggle_maximize()
+	if snapped.is_empty(): restore = get_rect()
+	snapped = side
+	set_meta("moved",true)
+	size = Vector2(floorf(bounds.x/2),bounds.y)
+	position = Vector2(0 if side == "left" else bounds.x-size.x,0)
+	fit()
+
 func _drag_title(event: InputEvent) -> void:
 	if event is InputEventMouseButton and event.button_index == MOUSE_BUTTON_LEFT:
 		if event.double_click:
 			toggle_maximize()
 			return
+		# Dropping a window against the left, right or top edge snaps it there.
+		if moving and not event.pressed:
+			var parent := get_parent_control()
+			var local: Vector2 = event.global_position - parent.global_position
+			if local.x <= 6: snap("left")
+			elif local.x >= parent.size.x-6: snap("right")
+			elif local.y <= 2: snap("max")
+		elif event.pressed and not snapped.is_empty() and not expanded:
+			# Dragging a snapped window gives it back its previous size, under the pointer.
+			size = restore.size
+			snapped = ""
 		moving = event.pressed and not expanded
 		if moving: set_meta("moved",true)
 		anchor_offset = event.global_position - global_position

@@ -230,6 +230,7 @@ public partial class StationApp : Control
         desktop.Set("px", Profile.Settings.FontSize);
         desktop.Set("calm", Profile.Settings.ReducedMotion);
         desktop.Set("user", string.IsNullOrEmpty(Profile.Callsign) ? "Opérateur" : Profile.Callsign);
+        desktop.Set("factory", Callable.From<string, Control?>(Tool));
         desktop.Connect("requested", Callable.From<string>(route =>
         {
             if (_screen != desktop || _overlay is not null) return;
@@ -266,6 +267,58 @@ public partial class StationApp : Control
         Show(desktop);
         _desktop = desktop;
         SetDesktopInput();
+    }
+
+    private HomeStation? _home;
+    private readonly DateTime _bootedAt = DateTime.Now;
+
+    /// <summary>The operator's own machine (terminal, journal, processes), rebuilt when the callsign changes.</summary>
+    public HomeStation Home
+    {
+        get
+        {
+            var user = OperatorCard.CleanCallsign(Profile.Callsign).ToLowerInvariant();
+            if (_home is null || _home.User != (user.Length >= 2 ? user.Replace('_', '-') : "operateur"))
+            {
+                _home = new HomeStation(Profile.Callsign, Profile.Missions.Where(m => m.Value.Completions > 0).Select(m => m.Key).ToArray(), _bootedAt);
+                _home.Route += route => CallDeferred(MethodName.OpenRoute, route);
+            }
+            return _home;
+        }
+    }
+
+    /// <summary>Content of a desktop tool window: the real terminal, the notepad, the task manager, the browser.</summary>
+    private Control? Tool(string key)
+    {
+        switch (key)
+        {
+            case "Terminal":
+                var home = Home;
+                var terminal = new TerminalView(home.Execute,
+                    t => Ghost.Core.Shell.ShellCompletion.Complete(t, home.CommandNames, home.VisiblePaths(), home.WorkingDirectory),
+                    home.Prompt);
+                terminal.Print("GHOST/OS 4.2 · ghsh 1.4 · tape « aide » ou « cat LISEZMOI.txt ». Ce terminal est simulé : rien ne sort du poste.", Faint);
+                return terminal;
+            case "Bloc-notes": return new NotepadView(this);
+            case "Tâches": return new TaskManagerView(Home);
+            case "Intranet": return new BrowserView(this);
+            default: return null;
+        }
+    }
+
+    /// <summary>Opens what a shell shortcut asked for (mission, missions, mail, notes, tasks, browser).</summary>
+    private void OpenRoute(string route)
+    {
+        if (!DesktopAlive) return;
+        switch (route)
+        {
+            case "continue": _desktop!.Call("_continue"); break;
+            case "missions": ShowHub(); break;
+            case "mail": _desktop!.Call("open_window", "Messagerie"); break;
+            case "notes": _desktop!.Call("open_window", "Bloc-notes"); break;
+            case "tasks": _desktop!.Call("open_window", "Tâches"); break;
+            case "browser": _desktop!.Call("open_window", "Intranet"); break;
+        }
     }
 
     /// <summary>The first mission offered and not yet completed, in catalog order (null when all are done).</summary>
@@ -330,7 +383,7 @@ public partial class StationApp : Control
             StationAudio.Play(Cue.Confirm);
         }
         Show(new HubScreen(this));
-        if (earned.Count > 0) Toast("Certification obtenue : " + string.Join(", ", earned.Select(c => $"{c.Code} {c.Name}")));
+        if (earned.Count > 0) Notify("Certification obtenue", string.Join(", ", earned.Select(c => $"{c.Code} {c.Name}")), "Missions");
     }
 
     public void StartMission(IMissionDefinition definition, GuidanceLevel guidance, ulong? seed = null)
@@ -374,6 +427,13 @@ public partial class StationApp : Control
     }
 
     public void OpenSettings(Action? changed = null) => OpenOverlay(new SettingsPanel(this, changed));
+
+    /// <summary>A desktop notification when the desktop is on screen, else the small toast.</summary>
+    public void Notify(string title, string body, string glyph = "")
+    {
+        if (DesktopAlive) _desktop!.Call("notify", title, body, glyph, 6.0);
+        else Toast(body.Length > 0 ? $"{title} : {body}" : title);
+    }
 
     public void Toast(string text)
     {
@@ -482,6 +542,32 @@ public partial class StationApp : Control
             Show(boot);
             boot.Finish();
             if (!Profile.Onboarded) boot.ShowStep(scene == "boot-choix" ? 4 : scene[^1] - '0');
+        }
+        else if (scene is "desktop-terminal" or "desktop-outils")
+        {
+            Profile.Callsign = "KERA-7";
+            Profile.Missions["OP-01"] = new MissionRecord { Runs = 1, Completions = 1, BestScore = 1420, BestGrade = "A" };
+            Profile.Notes = "OP-01 · kivu-gw\n- 412 échecs SSH depuis 203.0.113.47\n- puis une connexion réussie : compte backup\n\nÀ creuser : nul1d (journalctl -p err), 4E 55 4C 4C ?";
+            ShowDesktop();
+            await ToSignal(GetTree(), SceneTree.SignalName.ProcessFrame);
+            if (_desktop?.Get("windows").AsGodotDictionary()["Terminal"].AsGodotObject() is Node w && w.Get("content").AsGodotObject() is TerminalView term)
+            {
+                _desktop.Call("_raise", "Terminal");
+                if (scene == "desktop-terminal")
+                {
+                    w.Call("snap", "left");
+                    term.Run("ghostfetch");
+                    term.Run("journalctl -p warning");
+                    term.Run("ps aux | grep -v root");
+                }
+            }
+            if (scene == "desktop-outils")
+            {
+                _desktop!.Call("open_window", "Intranet");
+                _desktop.Call("open_window", "Bloc-notes");
+                _desktop.Call("open_window", "Tâches");
+                _desktop.Call("notify", "Certification obtenue", "T1 · Trieur d'alertes", "Missions", 30.0);
+            }
         }
         else if (scene == "lock")
         {
@@ -597,6 +683,23 @@ public partial class StationApp : Control
         if (!Locked || !DesktopAlive) failures.Add("lock screen hid or closed the desktop");
         Unlock();
         if (Locked) failures.Add("unlock kept the lock screen");
+        // The desktop terminal is the real shell of the operator's machine; tools open in windows.
+        Control? Window(string key) => _desktop?.Get("windows").AsGodotDictionary().TryGetValue(key, out var w) == true
+            ? w.AsGodotObject() is Node node ? node.Get("content").AsGodotObject() as Control : null : null;
+        if (Window("Terminal") is TerminalView desk)
+        {
+            desk.Run("echo trace > piste.txt && cat piste.txt");
+            if (Home.Execute("cat piste.txt").Output != "trace") failures.Add("desktop terminal did not write to the home folder");
+        }
+        else failures.Add("desktop terminal is not the real shell");
+        foreach (var (key, type) in new[] { ("Bloc-notes", typeof(NotepadView)), ("Tâches", typeof(TaskManagerView)), ("Intranet", typeof(BrowserView)) })
+        {
+            _desktop?.Call("open_window", key);
+            if (Window(key)?.GetType() != type) failures.Add("tool window " + key);
+        }
+        Home.Execute("notes");
+        await ToSignal(GetTree(), SceneTree.SignalName.ProcessFrame);
+        if (_desktop?.Get("focused").AsString() != "Bloc-notes") failures.Add("shell shortcut did not open the notepad");
         ShowDesktop();
         for (var i = 0; i < 4; i++) await ToSignal(GetTree(), SceneTree.SignalName.ProcessFrame);
         if (_desktop?.FindChild("OpenAlert", true, false) is Button openAlert && openAlert.IsVisibleInTree())
