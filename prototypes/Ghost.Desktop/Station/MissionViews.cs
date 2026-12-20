@@ -219,7 +219,7 @@ public partial class DebriefView : ScrollContainer
         buttons.AddThemeConstantOverride("h_separation", 8);
         buttons.AddThemeConstantOverride("v_separation", 8);
         nb.AddChild(buttons);
-        var hub = Button("Retour au hub  ›", ButtonKind.Primary, _app.ShowHub, 240);
+        var hub = Button("Retour au bureau  ›", ButtonKind.Primary, _app.ShowDesktop, 240);
         buttons.AddChild(hub);
         if (_run.Blueprint.Reconstruction.Count > 0)
             buttons.AddChild(Button("Miroir : revoir l'incident pas à pas", ButtonKind.Secondary,

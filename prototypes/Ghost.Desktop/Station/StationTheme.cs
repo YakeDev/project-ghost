@@ -5,26 +5,26 @@ namespace Ghost.Desktop.Station;
 /// <summary>
 /// GHOST design system: one palette, one monospace family, one set of panels and buttons, used everywhere.
 /// Inspired by the density and calm of a real SOC console (and eDEX-UI's mood), with its own identity:
-/// chamfered panels, numbered panel headers, cyan for action, red only for threats.
+/// amber for the current action, turquoise for Echo and confirmations, coral for threats.
 /// </summary>
 public static class StationTheme
 {
-    public static readonly Color Abyss = Color.FromHtml("#04070B");
+    public static readonly Color Abyss = Color.FromHtml("#090F16");
     public static readonly Color Background = Color.FromHtml("#070C12");
-    public static readonly Color Surface = Color.FromHtml("#0A121A");
-    public static readonly Color PanelRaised = Color.FromHtml("#0F1A24");
-    public static readonly Color Line = Color.FromHtml("#1A2C3A");
-    public static readonly Color LineBright = Color.FromHtml("#2A4A5E");
-    public static readonly Color Accent = Color.FromHtml("#3FE0D0");
-    public static readonly Color AccentDim = Color.FromHtml("#16514C");
-    public static readonly Color AccentGlow = new(0.247f, 0.878f, 0.816f, 0.18f);
-    public static readonly Color Ink = Color.FromHtml("#D7E5EE");
-    public static readonly Color Muted = Color.FromHtml("#8AA2B3");
-    public static readonly Color Faint = Color.FromHtml("#4F6676");
-    public static readonly Color Danger = Color.FromHtml("#FF4D5E");
+    public static readonly Color Surface = Color.FromHtml("#0E151E");
+    public static readonly Color PanelRaised = Color.FromHtml("#141E29");
+    public static readonly Color Line = Color.FromHtml("#263340");
+    public static readonly Color LineBright = Color.FromHtml("#384A5D");
+    public static readonly Color Accent = Color.FromHtml("#FFB44D");
+    public static readonly Color AccentDim = Color.FromHtml("#533915");
+    public static readonly Color AccentGlow = new(1f, 0.706f, 0.302f, 0.18f);
+    public static readonly Color Ink = Color.FromHtml("#EAF1F7");
+    public static readonly Color Muted = Color.FromHtml("#93A7BA");
+    public static readonly Color Faint = Color.FromHtml("#8096AC");
+    public static readonly Color Danger = Color.FromHtml("#FF8767");
     public static readonly Color DangerDim = Color.FromHtml("#4A1820");
-    public static readonly Color Warning = Color.FromHtml("#FFB547");
-    public static readonly Color Ok = Color.FromHtml("#5BE38F");
+    public static readonly Color Warning = Color.FromHtml("#FFCF82");
+    public static readonly Color Ok = Color.FromHtml("#58E3D2");
     public static readonly Color Null = Color.FromHtml("#B48CFF");
 
     public static int BaseSize = 16;
@@ -74,8 +74,8 @@ public static class StationTheme
         theme.SetStylebox("hover", "CheckBox", Box(PanelRaised, Line));
         theme.SetStylebox("pressed", "CheckBox", Box(new Color(0, 0, 0, 0), new Color(0, 0, 0, 0)));
         theme.SetStylebox("hover_pressed", "CheckBox", Box(PanelRaised, Line));
-        theme.SetIcon("checked", "CheckBox", Icon("<rect x='3' y='3' width='18' height='18' rx='1' fill='#16514C' stroke='#3FE0D0'/><path d='m7 12 3.5 3.5L17 9' stroke='#3FE0D0' stroke-width='2.2' fill='none'/>", 22));
-        theme.SetIcon("unchecked", "CheckBox", Icon("<rect x='3' y='3' width='18' height='18' rx='1' fill='none' stroke='#2A4A5E' stroke-width='1.5'/>", 22));
+        theme.SetIcon("checked", "CheckBox", Icon("<rect x='3' y='3' width='18' height='18' rx='1' fill='#533915' stroke='#FFB44D'/><path d='m7 12 3.5 3.5L17 9' stroke='#FFB44D' stroke-width='2.2' fill='none'/>", 22));
+        theme.SetIcon("unchecked", "CheckBox", Icon("<rect x='3' y='3' width='18' height='18' rx='1' fill='none' stroke='#384A5D' stroke-width='1.5'/>", 22));
 
         theme.SetStylebox("normal", "LineEdit", Box(Abyss, LineBright));
         theme.SetStylebox("focus", "LineEdit", Box(Abyss, Accent, 1));
@@ -95,7 +95,7 @@ public static class StationTheme
         theme.SetStylebox("normal", "RichTextLabel", new StyleBoxEmpty());
         theme.SetStylebox("focus", "RichTextLabel", new StyleBoxEmpty());
 
-        var grabber = Icon("<rect x='4' y='4' width='16' height='16' fill='#3FE0D0'/>", 14);
+        var grabber = Icon("<rect x='4' y='4' width='16' height='16' fill='#FFB44D'/>", 14);
         theme.SetIcon("grabber", "HSlider", grabber);
         theme.SetIcon("grabber_highlight", "HSlider", grabber);
         theme.SetStylebox("slider", "HSlider", Flat(Line, 0, 6));
@@ -117,20 +117,19 @@ public static class StationTheme
         return theme;
     }
 
-    /// <summary>A chamfered panel: corner_detail 1 turns rounded corners into cut corners.</summary>
+    /// <summary>Flat surfaces, with square corners for bars and soft corners for cards.</summary>
     public static StyleBoxFlat Box(Color background, Color border, int borderWidth = 1, int chamfer = 6, int padding = 12)
     {
         var box = new StyleBoxFlat
         {
             BgColor = background,
             BorderColor = border,
-            CornerDetail = 1,
+            CornerDetail = 5,
             ContentMarginLeft = padding, ContentMarginRight = padding,
             ContentMarginTop = Math.Max(4, padding - 4), ContentMarginBottom = Math.Max(4, padding - 4)
         };
         box.SetBorderWidthAll(borderWidth);
-        box.CornerRadiusTopLeft = chamfer;
-        box.CornerRadiusBottomRight = chamfer;
+        box.SetCornerRadiusAll(chamfer);
         return box;
     }
 
@@ -142,7 +141,7 @@ public static class StationTheme
         return box;
     }
 
-    public static Texture2D? Icon(string body, int size, string stroke = "#8AA2B3")
+    public static Texture2D? Icon(string body, int size, string stroke = "#93A7BA")
     {
         var svg = $"<svg xmlns='http://www.w3.org/2000/svg' width='{size}' height='{size}' viewBox='0 0 24 24' fill='none' stroke='{stroke}' stroke-width='1.6' stroke-linejoin='round' stroke-linecap='round'>{body}</svg>";
         var image = new Image();
@@ -183,7 +182,7 @@ public static class StationTheme
         var body = new VBoxContainer();
         body.AddThemeConstantOverride("separation", 10);
         panel.AddChild(body);
-        body.AddChild(Caption(index, title, border == Danger ? Danger : null));
+        body.AddChild(Caption(index, title, border == Danger ? Danger : index == "ECHO" ? Ok : null));
         return (panel, body);
     }
 
@@ -198,10 +197,14 @@ public static class StationTheme
         switch (kind)
         {
             case ButtonKind.Primary:
-                button.AddThemeStyleboxOverride("normal", Box(AccentDim, Accent));
-                button.AddThemeStyleboxOverride("hover", Box(Accent, Accent));
+                button.AddThemeStyleboxOverride("normal", Box(Accent, Accent));
+                button.AddThemeStyleboxOverride("hover", Box(Warning, Warning));
+                button.AddThemeStyleboxOverride("pressed", Box(Warning, Warning));
+                button.AddThemeStyleboxOverride("focus", Box(Colors.Transparent, Ink, 2));
+                button.AddThemeColorOverride("font_focus_color", Abyss);
+                button.AddThemeColorOverride("font_pressed_color", Abyss);
                 button.AddThemeColorOverride("font_hover_color", Abyss);
-                button.AddThemeColorOverride("font_color", Accent);
+                button.AddThemeColorOverride("font_color", Abyss);
                 break;
             case ButtonKind.Danger:
                 button.AddThemeStyleboxOverride("normal", Box(DangerDim, Danger));

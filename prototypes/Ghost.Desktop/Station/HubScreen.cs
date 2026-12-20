@@ -23,9 +23,9 @@ public partial class HubScreen : Control, IRefreshable
         root.AddThemeConstantOverride("separation", 0);
         AddChild(root);
         root.SetAnchorsAndOffsetsPreset(LayoutPreset.FullRect);
-        var subtitle = Text("HUB · ENTRE DEUX MISSIONS", Small, Muted, Bold, false);
+        var subtitle = Text("MISSIONS · QUARTIER GÉNÉRAL", Small, Muted, Bold, false);
         subtitle.SizeFlagsVertical = SizeFlags.ShrinkCenter;
-        root.AddChild(Chrome.TopBar(_app, subtitle, Rebuild));
+        root.AddChild(Chrome.TopBar(_app, subtitle, Rebuild, _app.ShowDesktop, "Bureau"));
 
         var scroll = new ScrollContainer { SizeFlagsVertical = SizeFlags.ExpandFill, HorizontalScrollMode = ScrollContainer.ScrollMode.Disabled };
         root.AddChild(scroll);

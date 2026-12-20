@@ -5,14 +5,15 @@ using static Ghost.Desktop.Station.StationTheme;
 namespace Ghost.Desktop.Station;
 
 /// <summary>
-/// The GHOST workstation: boot sequence, then two places only, the hub between missions and the mission
-/// workstation. Owns the operator profile, which is saved automatically after every meaningful change.
+/// Boot, desktop, mission hub and focused workstation. Owns the operator profile, which is saved automatically after every meaningful change.
 /// </summary>
 public partial class StationApp : Control
 {
     private const string ProfilePath = "user://ghost-operator.json";
     public OperatorProfile Profile { get; private set; } = new();
     private Control? _screen;
+    private Control? _desktop;
+    private readonly Godot.Collections.Dictionary _desktopSession = new();
     private Backdrop _backdrop = null!;
     private Control _layer = null!;
     private Control? _overlay;
@@ -71,6 +72,7 @@ public partial class StationApp : Control
     public void Show(Control screen)
     {
         _screen?.QueueFree();
+        _desktop = null;
         _screen = screen;
         _layer.AddChild(screen);
         screen.SetAnchorsAndOffsetsPreset(LayoutPreset.FullRect);
@@ -80,6 +82,104 @@ public partial class StationApp : Control
             CreateTween().TweenProperty(screen, "modulate:a", 1f, 0.25f);
         }
     }
+
+    public void ShowDesktop()
+    {
+        var desktop = GD.Load<PackedScene>("res://Station/Desktop/Desktop.tscn").Instantiate<Control>();
+        desktop.Set("session", _desktopSession);
+        var (_, blueprint) = DesktopMission();
+        desktop.Set("done", Profile.Active is null && NextMission() is null);
+        desktop.Set("unlocked", Profile.Completed("OP-01"));
+        desktop.Set("mission", new Godot.Collections.Dictionary
+        {
+            ["code"] = blueprint.Code, ["title"] = blueprint.Title, ["client"] = blueprint.Client,
+            ["site"] = Site(blueprint), ["severity"] = blueprint.Alert.Severity, ["alert"] = blueprint.Alert.Title,
+        });
+        desktop.Set("active", Profile.Active is not null);
+        desktop.Set("level", Profile.Guidance.Label());
+        desktop.Set("muted", Profile.Settings.Muted);
+        desktop.Set("px", Profile.Settings.FontSize);
+        desktop.Set("objective", NextStep());
+        desktop.Set("calm", Profile.Settings.ReducedMotion);
+        desktop.Connect("requested", Callable.From<string>(route =>
+        {
+            if (_screen != desktop || _overlay is not null) return;
+            switch (route)
+            {
+                case "continue":
+                    if (Profile.Active is not null) ResumeMission();
+                    else if (NextMission() is { } next) StartMission(next, Profile.Guidance);
+                    else ShowHub();
+                    break;
+                case "missions": ShowHub(); break;
+                case "board" when Profile.Completed("OP-01"): Show(new BoardScreen(this, ShowDesktop)); break;
+                case "rules" when Profile.Completed("OP-01"): Show(new RulesScreen(this, ShowDesktop)); break;
+                case "lab" when Profile.Completed("OP-01"): OpenLab(); break;
+                case "settings": OpenSettings(); break;
+                case "sound":
+                    Profile.Settings.Muted = !Profile.Settings.Muted;
+                    StationAudio.Apply(Profile.Settings);
+                    Save();
+                    break;
+            }
+        }));
+        Show(desktop);
+        _desktop = desktop;
+        SetDesktopInput();
+    }
+
+    /// <summary>The first mission offered and not yet completed, in catalog order (null when all are done).</summary>
+    private IMissionDefinition? NextMission() =>
+        MissionCatalog.All.FirstOrDefault(d => d.Requires.All(Profile.Completed) && !Profile.Completed(d.Id));
+
+    /// <summary>The mission the desktop talks about: the one in progress, else the next one, else the last completed.</summary>
+    private (IMissionDefinition Definition, MissionBlueprint Blueprint) DesktopMission()
+    {
+        if (MissionRun.TryRestore(Profile.Active, out var run) && run is not null
+            && MissionCatalog.TryGet(run.Blueprint.Id, out var current)) return (current!, run.Blueprint);
+        if (NextMission() is { } next) return (next, next.Build(1));
+        var last = MissionCatalog.All.LastOrDefault(d => Profile.Completed(d.Id)) ?? NightShiftMission.Instance;
+        var seed = Profile.Missions.TryGetValue(last.Id, out var record) && record.LastSeed != 0 ? record.LastSeed : 1;
+        return (last, last.Build(seed));
+    }
+
+    /// <summary>The machine named in the alert (kivu-gw, lumen-mx...), else the client's first word.</summary>
+    private static string Site(MissionBlueprint blueprint)
+    {
+        var host = System.Text.RegularExpressions.Regex.Match(blueprint.Alert.Title + " " + blueprint.Alert.Detail, @"\b[a-z0-9]+-[a-z0-9]+\b");
+        return host.Success ? host.Value : blueprint.Client.Split(' ')[0].ToLowerInvariant();
+    }
+
+    /// <summary>The sentence of the desktop banner: the current question when a mission is paused, else what to open next.</summary>
+    private string NextStep()
+    {
+        if (MissionRun.TryRestore(Profile.Active, out var run) && run is not null)
+        {
+            var code = run.Blueprint.Code;
+            var next = run.Operation.Objectives().FirstOrDefault(o => !o.Solved);
+            return run.Stage switch
+            {
+                MissionStage.Alerte or MissionStage.Contrat => $"Reprends {code} : lis le mandat et accepte le contrat.",
+                MissionStage.Enquete when next is not null => $"{code} · question {next.Id} : {next.Prompt}",
+                MissionStage.Action => $"{code} : applique les mesures de confinement autorisées.",
+                MissionStage.Rapport => $"{code} : prends ta décision et envoie ton rapport d'incident.",
+                _ => $"Reprends {code} là où tu t'es arrêté."
+            };
+        }
+        if (NextMission() is { } upcoming)
+        {
+            var blueprint = upcoming.Build(1);
+            return $"Ouvre l'alerte {blueprint.Code} · {blueprint.Client}, puis lis le mandat avant d'enquêter.";
+        }
+        return "Toutes les opérations sont traitées : prends une Garde de nuit, pars en Chasse ou rejoue en Expert.";
+    }
+
+    private void SetDesktopInput()
+    {
+        _desktop?.SetProcessInput(_overlay is null);
+        _desktop?.SetProcessUnhandledKeyInput(_overlay is null);
+    }
+
 
     public void ShowHub()
     {
@@ -120,13 +220,17 @@ public partial class StationApp : Control
         center.SetAnchorsAndOffsetsPreset(LayoutPreset.FullRect);
         center.AddChild(overlay);
         _overlay = shade;
+        SetDesktopInput();
         StationAudio.Play(Cue.Open);
     }
 
     public void CloseOverlay()
     {
-        _overlay?.QueueFree();
+        if (_overlay is null) return;
+        _overlay.QueueFree();
         _overlay = null;
+        SetDesktopInput();
+        _desktop?.Call("sync_settings", Profile.Guidance.Label(), Profile.Settings.Muted);
     }
 
     public void OpenSettings(Action? changed = null) => OpenOverlay(new SettingsPanel(this, changed));
@@ -146,6 +250,7 @@ public partial class StationApp : Control
     {
         Profile.Settings.FontSize = Math.Clamp(Profile.Settings.FontSize + delta, 14, 24);
         ApplyTheme();
+        if (_desktop is not null) ShowDesktop();
         Save();
         Toast($"Taille du texte : {Profile.Settings.FontSize}");
     }
@@ -189,6 +294,7 @@ public partial class StationApp : Control
     public void ResetProfile()
     {
         if (Sandbox) return;
+        _desktopSession.Clear();
         var settings = Profile.Settings;
         Profile = new OperatorProfile { Settings = settings };
         Save();
@@ -228,8 +334,16 @@ public partial class StationApp : Control
         var run = new MissionRun(definition, 20261219, Profile.Guidance);
         var f = run.Blueprint.Scenario.Facts;
         var first = run.Blueprint.Actions[0];
-        if (scene.StartsWith("boot")) Show(new BootScreen(this));
+        if (scene is "boot-choix" or "boot-retour")
+        {
+            Profile.Onboarded = scene == "boot-retour";
+            var boot = new BootScreen(this);
+            Show(boot);
+            boot.Finish();
+        }
+        else if (scene.StartsWith("boot")) Show(new BootScreen(this));
         else if (scene.StartsWith("replay")) Show(new ReplayScreen(this, run.Blueprint, ShowHub, scene.Length > 6 ? scene[6] - '0' : 0));
+        else if (scene == "desktop") ShowDesktop();
         else if (scene.StartsWith("hub")) ShowHub();
         else if (scene is "rules") Show(new RulesScreen(this, ShowHub));
         else if (scene is "board") Show(new BoardScreen(this, ShowHub));
@@ -275,6 +389,7 @@ public partial class StationApp : Control
                 run.Blueprint.Techniques.Where(c => c.Correct).Select(c => c.Id));
             var station = new Workstation(this, run);
             Show(station);
+            if (scene == "journal-recrue") station.OpenJournal();
             if (scene.StartsWith("enquete")) station.CallDeferred(Workstation.MethodName.RunCommand, scene.Contains("recrue")
                 ? run.Blueprint.Tutorial[Math.Min(2, run.Blueprint.Tutorial.Count - 1)].Example
                 : run.Blueprint.ExpertCommands[0].Replace("<adresse>", run.Blueprint.Scenario.Objectives[0].Expected).Replace("<domaine>", run.Blueprint.Scenario.Objectives[0].Expected));
@@ -293,6 +408,44 @@ public partial class StationApp : Control
     {
         var before = ProfileFingerprint();
         var failures = new List<string>();
+        foreach (var returning in new[] { false, true })
+        {
+            Profile.Onboarded = returning;
+            var boot = new BootScreen(this);
+            Show(boot);
+            boot.Finish();
+            for (var i = 0; i < 4; i++) await ToSignal(GetTree(), SceneTree.SignalName.ProcessFrame);
+            if (GetViewport().GuiGetFocusOwner() is not Button focused ||
+                !boot.IsAncestorOf(focused) || !focused.IsVisibleInTree() ||
+                !boot.GetGlobalRect().Encloses(focused.GetGlobalRect()))
+                failures.Add(returning ? "continue button off screen" : "first guidance choice off screen");
+        }
+        ShowDesktop();
+        for (var i = 0; i < 4; i++) await ToSignal(GetTree(), SceneTree.SignalName.ProcessFrame);
+        if (_desktop?.FindChild("OpenAlert", true, false) is Button openAlert && openAlert.IsVisibleInTree())
+        {
+            openAlert.EmitSignal(BaseButton.SignalName.Pressed);
+            if (_screen is not Workstation || Profile.Active is null) failures.Add("desktop alert did not open OP-01");
+            ShowDesktop();
+            await ToSignal(GetTree(), SceneTree.SignalName.ProcessFrame);
+            if (_desktop?.FindChild("Notification", true, false) is not Control { Visible: false })
+                failures.Add("duplicate desktop alert on resume");
+            _desktop?.Call("_continue");
+            if (_screen is not Workstation) failures.Add("desktop did not resume the saved mission");
+            Profile.Active = null;
+        }
+        else failures.Add("missing desktop alert");
+        // The desktop follows the chapter: after OP-01..OP-03 it announces OP-04, and the banner names it.
+        var saved = Profile.Missions.ToDictionary(p => p.Key, p => p.Value);
+        foreach (var d in MissionCatalog.All.Take(3)) Profile.Missions[d.Id] = new MissionRecord { Runs = 1, Completions = 1, BestGrade = "A", LastSeed = 3 };
+        ShowDesktop();
+        await ToSignal(GetTree(), SceneTree.SignalName.ProcessFrame);
+        var shown = _desktop?.Get("mission").AsGodotDictionary();
+        if (shown is null || shown["code"].AsString() != "OP-04") failures.Add("desktop does not follow the next mission");
+        if (_desktop?.FindChild("NextStepText", true, false) is not Label { Text: var step } || !step.Contains("OP-04"))
+            failures.Add("next step banner does not name OP-04");
+        Profile.Missions.Clear();
+        foreach (var (k, v) in saved) Profile.Missions[k] = v;
         var run = new MissionRun(NightShiftMission.Instance, 7, GuidanceLevel.Recrue);
         var station = new Workstation(this, run);
         Show(station);
@@ -310,6 +463,20 @@ public partial class StationApp : Control
         await ToSignal(GetTree(), SceneTree.SignalName.ProcessFrame);
         if (input.Text != "grep ") failures.Add($"Tab completion gave '{input.Text}'");
         if (GetViewport().GuiGetFocusOwner() != input) failures.Add("Tab moved the focus out of the terminal");
+
+        // Select an observed address, then switch back without submitting or clearing the shell.
+        station.OpenJournal();
+        await ToSignal(GetTree(), SceneTree.SignalName.ProcessFrame);
+        if (station.FindChild("LoginJournal", true, false) is Tree tree && tree.GetRoot()?.GetFirstChild() is { } first)
+        {
+            first.Select(3);
+            await ToSignal(GetTree(), SceneTree.SignalName.ProcessFrame);
+            if (station.PendingAnswer != first.GetText(3) || run.Evidence().Count != 0)
+                failures.Add("journal selection must only fill the response");
+        }
+        else failures.Add("missing OP-01 journal");
+        station.OpenTerminal();
+        if (input.Text != "grep " || !input.IsVisibleInTree()) failures.Add("terminal draft lost after consulting journal");
 
         if (!run.PinAnomaly(run.Blueprint.Anomaly ?? "")) failures.Add("NULL signature could not be pinned");
         foreach (var o in run.Blueprint.Scenario.Objectives) run.Answer(o.Id, o.Expected);
