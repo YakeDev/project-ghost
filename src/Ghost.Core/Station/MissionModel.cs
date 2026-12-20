@@ -79,7 +79,15 @@ public sealed record MissionAction(
     bool CaseSensitive,
     IReadOnlyDictionary<string, string> KnownWrong,
     string EffectLine,
-    string Success);
+    string Success)
+{
+    /// <summary>The adversary's reaction: this action only appears once that action is applied.</summary>
+    public string? RevealedBy { get; init; }
+    /// <summary>Live log line of the threat this action stops, while it is visible and not applied.</summary>
+    public string? Threat { get; init; }
+    /// <summary>What a teammate says when this action triggers a reaction.</summary>
+    public string? Reaction { get; init; }
+}
 
 public sealed record ReportChoice(string Id, string Text, bool Correct, string Explanation);
 

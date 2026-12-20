@@ -1,0 +1,232 @@
+using Godot;
+using Ghost.Core.Station;
+using static Ghost.Desktop.Station.StationTheme;
+
+namespace Ghost.Desktop.Station;
+
+/// <summary>
+/// The hub between missions: three cards (Continuer, Parcours, Labo libre) and the inbox.
+/// New tools appear here one by one, as the operator unlocks them.
+/// </summary>
+public partial class HubScreen : Control, IRefreshable
+{
+    private readonly StationApp _app;
+
+    public HubScreen(StationApp app) => _app = app;
+
+    public override void _Ready() => Rebuild();
+
+    public void Rebuild()
+    {
+        foreach (var child in GetChildren()) child.QueueFree();
+        var root = new VBoxContainer();
+        root.AddThemeConstantOverride("separation", 0);
+        AddChild(root);
+        root.SetAnchorsAndOffsetsPreset(LayoutPreset.FullRect);
+        var subtitle = Text("HUB · ENTRE DEUX MISSIONS", Small, Muted, Bold, false);
+        subtitle.SizeFlagsVertical = SizeFlags.ShrinkCenter;
+        root.AddChild(Chrome.TopBar(_app, subtitle, Rebuild));
+
+        var scroll = new ScrollContainer { SizeFlagsVertical = SizeFlags.ExpandFill, HorizontalScrollMode = ScrollContainer.ScrollMode.Disabled };
+        root.AddChild(scroll);
+        var margin = new MarginContainer { SizeFlagsHorizontal = SizeFlags.ExpandFill };
+        foreach (var side in new[] { "left", "right", "top", "bottom" }) margin.AddThemeConstantOverride("margin_" + side, 24);
+        scroll.AddChild(margin);
+        var page = new VBoxContainer();
+        page.AddThemeConstantOverride("separation", 18);
+        margin.AddChild(page);
+
+        var cards = new HBoxContainer();
+        cards.AddThemeConstantOverride("separation", 18);
+        page.AddChild(cards);
+        var left = new VBoxContainer { SizeFlagsHorizontal = SizeFlags.ExpandFill, SizeFlagsStretchRatio = 1.6f };
+        left.AddThemeConstantOverride("separation", 18);
+        cards.AddChild(left);
+        left.AddChild(ContinueCard());
+        left.AddChild(OperationsList());
+        var right = new VBoxContainer { SizeFlagsHorizontal = SizeFlags.ExpandFill };
+        right.AddThemeConstantOverride("separation", 18);
+        cards.AddChild(right);
+        right.AddChild(PathCard());
+        right.AddChild(LabCard());
+        foreach (var extra in HubExtensions.Cards(_app)) right.AddChild(extra);
+        page.AddChild(Inbox());
+
+        root.AddChild(Chrome.StatusStrip("Réseau GHOST · connecté · sauvegarde automatique", out _, out var status));
+        status.Text = $"{_app.Profile.Missions.Values.Sum(m => m.Completions)} mission(s) réussie(s)";
+    }
+
+    private IMissionDefinition? NextMission() =>
+        MissionCatalog.All.FirstOrDefault(d => d.Requires.All(_app.Profile.Completed) && !_app.Profile.Completed(d.Id));
+
+    private Control ContinueCard()
+    {
+        var (panel, body) = Section("01", "Continuer", Accent, PanelRaised);
+        panel.CustomMinimumSize = new Vector2(0, 260);
+        if (MissionRun.TryRestore(_app.Profile.Active, out var active))
+        {
+            var run = active!;
+            MissionHeader(body, run.Blueprint.Code, run.Blueprint.Title, run.Side, run.Blueprint.Alert.Title);
+            body.AddChild(Text($"En cours · étape « {run.Stage.Label(run.Side)} » · niveau {run.Guidance.Label()} · {run.Evidence().Count}/{run.Blueprint.Scenario.Objectives.Count} preuves",
+                Body, Warning));
+            var row = new HBoxContainer();
+            body.AddChild(row);
+            var resume = Button("Reprendre la mission  ›", ButtonKind.Primary, _app.ResumeMission, 300);
+            row.AddChild(resume);
+            row.AddChild(Button("Abandonner", ButtonKind.Quiet, () => Confirm("Abandonner la mission en cours ? Ta progression dans cette mission sera perdue.", () =>
+            {
+                _app.Profile.Active = null; _app.Save(); Rebuild();
+            })));
+            resume.CallDeferred(Control.MethodName.GrabFocus);
+            return panel;
+        }
+        var next = NextMission();
+        if (next is null)
+        {
+            body.AddChild(Text("Toutes les opérations disponibles sont réussies.", Large, Ink, Bold));
+            body.AddChild(Text("Rejoue-les en Expert sur de nouvelles graines pour maîtriser leurs compétences, ou prends la Garde de nuit.", Body, Muted));
+            return panel;
+        }
+        var blueprint = next.Build(1);
+        MissionHeader(body, next.Code, next.Title, next.Side, next.Summary);
+        body.AddChild(Text($"Durée estimée : {(next.Id == "OP-01" ? "20 à 30 min" : "20 à 40 min")} · Techniques : " +
+                           string.Join(", ", blueprint.Techniques.Where(t => t.Correct).Select(t => t.Id)), Small, Muted));
+        var start = Button($"Commencer {next.Code}  ›", ButtonKind.Primary, () => _app.StartMission(next, _app.Profile.Guidance), 300);
+        start.SizeFlagsHorizontal = SizeFlags.ShrinkBegin;
+        body.AddChild(start);
+        body.AddChild(Text($"Niveau d'accompagnement : {_app.Profile.Guidance.Label()}. {_app.Profile.Guidance.Description()}", Small, Faint));
+        start.CallDeferred(Control.MethodName.GrabFocus);
+        return panel;
+    }
+
+    private static void MissionHeader(VBoxContainer body, string code, string title, MissionSide side, string line)
+    {
+        var head = new HBoxContainer();
+        body.AddChild(head);
+        head.AddChild(Text(code, Title, Accent, Bold, false));
+        var name = new VBoxContainer();
+        name.AddThemeConstantOverride("separation", 0);
+        head.AddChild(name);
+        name.AddChild(Text(title.ToUpperInvariant(), Large, Ink, Bold, false));
+        name.AddChild(Text(Chrome.SideName(side), Small, side == MissionSide.Defense ? Ok : Danger, Bold, false));
+        body.AddChild(Text(line, Large, Ink));
+    }
+
+    private Control OperationsList()
+    {
+        var (panel, body) = Section("02", "Opérations · chapitre Genesis");
+        foreach (var definition in MissionCatalog.All)
+        {
+            var unlocked = definition.Requires.All(_app.Profile.Completed);
+            var done = _app.Profile.Completed(definition.Id);
+            var row = new HBoxContainer();
+            body.AddChild(row);
+            row.AddChild(Text(done ? "✓" : unlocked ? "›" : "·", Body, done ? Ok : unlocked ? Accent : Faint, Bold, false));
+            row.AddChild(Text(definition.Code, Body, unlocked ? Ink : Faint, Bold, false));
+            var title = Text($"{definition.Title} · {Chrome.SideName(definition.Side).ToLowerInvariant()}", Body, unlocked ? Ink : Faint);
+            row.AddChild(title);
+            if (_app.Profile.Missions.TryGetValue(definition.Id, out var record) && record.BestScore > 0)
+                row.AddChild(Text($"meilleur : {record.BestGrade} · {record.BestScore}", Small, Muted, wrap: false));
+            if (unlocked && _app.Profile.Active is null)
+            {
+                var def = definition;
+                row.AddChild(Button(done ? "Rejouer" : "Lancer", ButtonKind.Quiet, () => _app.StartMission(def, _app.Profile.Guidance)));
+            }
+            else if (!unlocked)
+                row.AddChild(Text("verrouillée", Small, Faint, wrap: false));
+        }
+        return panel;
+    }
+
+    private Control PathCard()
+    {
+        var (panel, body) = Section("03", "Parcours");
+        body.AddChild(Text("Une compétence est maîtrisée quand tu la réussis en Expert, sans indice, sur deux graines différentes.", Small, Muted));
+        var skills = MissionCatalog.All.SelectMany(d => d.Build(1).Skills).GroupBy(s => s.Id).Select(g => g.First()).ToArray();
+        foreach (var side in new[] { MissionSide.Defense, MissionSide.Attaque })
+        {
+            var group = skills.Where(s => s.Side == side).ToArray();
+            if (group.Length == 0) continue;
+            body.AddChild(Text(Chrome.SideName(side), Small, side == MissionSide.Defense ? Ok : Danger, Bold, false));
+            foreach (var skill in group)
+            {
+                var level = _app.Profile.Skill(skill.Id);
+                var row = new HBoxContainer();
+                body.AddChild(row);
+                row.AddChild(Text(Chrome.Pips(level), Body, level == SkillLevel.Inconnue ? Faint : Accent, Bold, false));
+                var label = Text(skill.Name, Body, level == SkillLevel.Inconnue ? Muted : Ink);
+                label.TooltipText = $"{skill.Tactic} · {Chrome.LevelName(level)}";
+                label.MouseFilter = MouseFilterEnum.Pass;
+                row.AddChild(label);
+            }
+        }
+        return panel;
+    }
+
+    private Control LabCard()
+    {
+        var (panel, body) = Section("04", "Labo libre");
+        var unlocked = _app.Profile.Completed("OP-01");
+        body.AddChild(Text(unlocked
+            ? "L'environnement d'OP-01 reste ouvert : expérimente sans score, sans chrono, avec la graine de ton choix."
+            : "Se débloque après OP-01. Chaque mission terminée y laisse son environnement.", Body, unlocked ? Ink : Faint));
+        if (unlocked) body.AddChild(Button("Ouvrir le labo", ButtonKind.Secondary, _app.OpenLab));
+        return panel;
+    }
+
+    private Control Inbox()
+    {
+        var (panel, body) = Section("05", "Messages");
+        foreach (var (from, text) in HubExtensions.Messages(_app.Profile).Take(5))
+        {
+            var row = new HBoxContainer();
+            body.AddChild(row);
+            var name = Text(from, Body, from == "ECHO" ? Accent : from == "MIRA" ? Warning : from == "NULL" ? StationTheme.Null : Ok, Bold, false);
+            name.CustomMinimumSize = new Vector2(70, 0);
+            row.AddChild(name);
+            row.AddChild(Text(text, Body, Ink));
+        }
+        return panel;
+    }
+
+    private void Confirm(string question, Action yes)
+    {
+        var (panel, body) = Section("!", "Confirmation", Warning, PanelRaised);
+        panel.CustomMinimumSize = new Vector2(520, 0);
+        body.AddChild(Text(question, Body, Ink));
+        var row = new HBoxContainer();
+        body.AddChild(row);
+        row.AddChild(Button("Annuler", ButtonKind.Secondary, _app.CloseOverlay));
+        row.AddChild(Button("Confirmer", ButtonKind.Danger, () => { _app.CloseOverlay(); yes(); }));
+        _app.OpenOverlay(panel);
+    }
+}
+
+/// <summary>Hub content that grows with the operator's progress.</summary>
+public static partial class HubExtensions
+{
+    public static IEnumerable<(string From, string Text)> Messages(OperatorProfile profile)
+    {
+        if (profile.Completed("OP-01"))
+            yield return ("MIRA", "Kivu Systems a appliqué tes recommandations. Ils redemandent GHOST pour la suite : beau premier dossier.");
+        if (profile.Completed("OP-01"))
+            yield return ("ECHO", "Le Miroir est ouvert. Rejoue la nuit de kivu-gw du côté de l'attaquant, sous contrat d'audit.");
+        yield return ("ECHO", "Bienvenue, opérateur. Ta première alerte t'attend dans « Continuer ». Observe tout. Ne suppose rien.");
+        yield return ("SAM", "Astuce : Tab complète les commandes et les chemins, flèche haut rappelle la commande précédente.");
+    }
+
+    public static IEnumerable<Control> Cards(StationApp app)
+    {
+        yield break;
+    }
+
+    public static IEnumerable<Control> LabTools(StationApp app, MissionRun run)
+    {
+        yield break;
+    }
+
+    /// <summary>Hook for progress that depends on how a mission ended (board, reputation...).</summary>
+    public static void OnMissionRecorded(OperatorProfile profile, MissionRun run)
+    {
+    }
+}

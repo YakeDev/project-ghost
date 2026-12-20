@@ -18,3 +18,4 @@ artifacts/
 **/.godot/
 *.apk
 *.aab
+*.uid

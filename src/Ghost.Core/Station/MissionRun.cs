@@ -90,8 +90,9 @@ public sealed class MissionRun
         Blueprint = blueprint;
         Seed = seed;
         Guidance = guidance;
-        var verbs = blueprint.Actions.Select(a => (IShellCommand)new DelegateCommand(a.Verb, $"{a.Verb} <cible>  ({a.Label.ToLowerInvariant()})",
-            i => i.Arguments.Count == 1 ? Apply(a.Id, i.Arguments[0]) : ShellResult.Fail(ShellStatus.InvalidArguments, $"usage : {a.Verb} <cible>")));
+        var verbs = blueprint.Actions.Where(a => a.RevealedBy is null).GroupBy(a => a.Verb).Select(g => (IShellCommand)new DelegateCommand(g.Key,
+            $"{g.Key} <cible>  ({g.First().Label.ToLowerInvariant()})",
+            i => i.Arguments.Count == 1 ? ApplyVerb(g.Key, i.Arguments[0]) : ShellResult.Fail(ShellStatus.InvalidArguments, $"usage : {g.Key} <cible>")));
         Operation = new OperationSession(blueprint.Scenario, seed, guidance.ToMode(), verbs);
     }
 
@@ -148,7 +149,12 @@ public sealed class MissionRun
         var result = Operation.Execute(input);
         if (input is not null && result.IsSuccess)
         {
-            if (TutorialActive && CurrentTutorial!.Matches(input)) _tutorial++;
+            if (TutorialActive)
+            {
+                // A Recrue who is ahead of the guide (typed a later step) jumps past it.
+                for (var i = Blueprint.Tutorial.Count - 1; i >= _tutorial; i--)
+                    if (Blueprint.Tutorial[i].Matches(input)) { _tutorial = i + 1; break; }
+            }
             AddNoise(input);
         }
         Progress();
@@ -198,9 +204,20 @@ public sealed class MissionRun
 
     // ---------- actions ----------
 
+    /// <summary>Actions the operator can see: the initial ones, and reactions once triggered.</summary>
+    public IEnumerable<MissionAction> VisibleActions() =>
+        Blueprint.Actions.Where(a => a.RevealedBy is null || _applied.Contains(a.RevealedBy));
+
+    private ShellResult ApplyVerb(string verb, string target)
+    {
+        var candidates = VisibleActions().Where(a => a.Verb == verb).ToArray();
+        var action = candidates.FirstOrDefault(a => !_applied.Contains(a.Id)) ?? candidates.First();
+        return Apply(action.Id, target);
+    }
+
     public ShellResult Apply(string actionId, string target)
     {
-        var action = Blueprint.Actions.FirstOrDefault(a => a.Id == actionId);
+        var action = VisibleActions().FirstOrDefault(a => a.Id == actionId);
         if (action is null) return ShellResult.Fail(ShellStatus.NotFound, "Action inconnue.");
         if (!ShellOpen) return ShellResult.Fail(ShellStatus.PermissionDenied, "Les actions sont disponibles pendant l'opération.");
         if (_applied.Contains(action.Id)) return ShellResult.Ok($"{action.Label} : déjà fait.");
@@ -217,7 +234,8 @@ public sealed class MissionRun
         }
         _applied.Add(action.Id);
         Progress();
-        return ShellResult.Ok(action.Success);
+        var reaction = Blueprint.Actions.FirstOrDefault(a => a.RevealedBy == action.Id)?.Reaction;
+        return ShellResult.Ok(reaction is null ? action.Success : action.Success + "\n" + reaction);
     }
 
     /// <summary>A line of the live log at <paramref name="tick"/>: the threat while it runs, then the effect of actions.</summary>
@@ -225,8 +243,9 @@ public sealed class MissionRun
     {
         var clock = TimeSpan.FromSeconds(Math.Max(0, tick)).ToString(@"hh\:mm\:ss", CultureInfo.InvariantCulture);
         var applied = Blueprint.Actions.Where(a => _applied.Contains(a.Id)).ToArray();
-        if (applied.Length == 0 || (applied.Length < Blueprint.Actions.Count && tick % 2 == 0))
-            return Format(Blueprint.ThreatLine, clock, tick);
+        if (applied.Length == 0) return Format(Blueprint.ThreatLine, clock, tick);
+        var threats = VisibleActions().Where(a => !_applied.Contains(a.Id) && a.Threat is not null).ToArray();
+        if (threats.Length > 0 && tick % 2 == 0) return Format(threats[tick / 2 % threats.Length].Threat!, clock, tick);
         return Format(applied[tick % applied.Length].EffectLine, clock, tick);
     }
 

@@ -21,7 +21,7 @@ public sealed class NightShiftMission : IMissionDefinition
     {
         var scenario = NightShiftOperation.Generate(seed);
         var f = scenario.Facts;
-        string attacker = f["attacker"], victim = f["victim"];
+        string attacker = f["attacker"], victim = f["victim"], relay = f["relay"];
         var office = f["office"].Split(' ', StringSplitOptions.RemoveEmptyEntries);
         var noise = f["noise"].Split(' ', StringSplitOptions.RemoveEmptyEntries);
         var staff = f["staff"].Split(' ', StringSplitOptions.RemoveEmptyEntries);
@@ -96,7 +96,17 @@ public sealed class NightShiftMission : IMissionDefinition
                     "Verrouille le compte sur kivu-gw et ferme ses sessions ouvertes.",
                     victim, false, wrongAccounts,
                     "{clock} kivu-gw sshd[4711]: User " + victim + " not allowed because account is locked",
-                    $"Compte {victim} verrouillé, sessions fermées. Il faudra lui fournir un nouveau mot de passe.")
+                    $"Compte {victim} verrouillé, sessions fermées. Il faudra lui fournir un nouveau mot de passe."),
+                new MissionAction("block-relay", "block", "Bloquer la nouvelle adresse",
+                    "L'attaquant revient par une autre machine. Lis le journal en direct pour trouver d'où.",
+                    relay, true, wrongAddresses,
+                    "{clock} kivu-fw kernel: [GHOST-BLOCK] IN=eth0 SRC=" + relay + " DST=10.20.0.1 PROTO=TCP SPT={port} DPT=22 DROP",
+                    $"Règle ajoutée sur kivu-fw : DROP {relay}. Il n'a plus de porte d'entrée.")
+                {
+                    RevealedBy = "block",
+                    Threat = "{clock} kivu-gw sshd[5120]: Failed password for " + victim + " from " + relay + " port {port} ssh2",
+                    Reaction = "MIRA : Il ne lâche pas ! De nouvelles tentatives arrivent d'une autre adresse. Regarde le journal en direct et bloque-la."
+                }
             },
             "{clock} kivu-gw sshd[4242]: Accepted password for " + victim + " from " + attacker + " port {port} ssh2",
             new[]
@@ -133,7 +143,7 @@ public sealed class NightShiftMission : IMissionDefinition
                 new TimelineEntry(f["first_failure"], "Le SIEM GHOST lève l'alerte SSH-BF-01.", TimelineActor.Systeme),
                 new TimelineEntry(f["breach"], $"Un essai réussit : connexion au compte {victim} par mot de passe.", TimelineActor.Attaquant),
                 new TimelineEntry(f["sudo"], "Tentative d'obtenir les droits root avec sudo : refusée.", TimelineActor.Attaquant),
-                new TimelineEntry("+", "Tu prouves l'intrusion, bloques l'adresse et verrouilles le compte.", TimelineActor.Defense)
+                new TimelineEntry("+", $"Tu prouves l'intrusion et bloques {attacker}. L'attaquant revient depuis {relay} : tu le bloques aussi et verrouilles le compte.", TimelineActor.Defense)
             },
             new[]
             {

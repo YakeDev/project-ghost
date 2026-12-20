@@ -1,0 +1,239 @@
+using Godot;
+using Ghost.Core.Station;
+using static Ghost.Desktop.Station.StationTheme;
+
+namespace Ghost.Desktop.Station;
+
+/// <summary>
+/// The GHOST workstation: boot sequence, then two places only, the hub between missions and the mission
+/// workstation. Owns the operator profile, which is saved automatically after every meaningful change.
+/// </summary>
+public partial class StationApp : Control
+{
+    private const string ProfilePath = "user://ghost-operator.json";
+    public OperatorProfile Profile { get; private set; } = new();
+    private Control? _screen;
+    private Backdrop _backdrop = null!;
+    private Control _layer = null!;
+    private Control? _overlay;
+    private Label _toast = null!;
+    private double _toastTime;
+
+    public override void _Ready()
+    {
+        Profile = LoadProfile();
+        StationTheme.BaseSize = Profile.Settings.FontSize;
+        Theme = StationTheme.Build();
+        _backdrop = new Backdrop { Animated = !Profile.Settings.ReducedMotion };
+        AddChild(_backdrop);
+        _backdrop.SetAnchorsAndOffsetsPreset(LayoutPreset.FullRect);
+        _layer = new Control();
+        AddChild(_layer);
+        _layer.SetAnchorsAndOffsetsPreset(LayoutPreset.FullRect);
+        _toast = Text("", Small, Accent, wrap: false);
+        _toast.Visible = false;
+        AddChild(_toast);
+        _toast.SetAnchorsAndOffsetsPreset(LayoutPreset.BottomRight);
+        _toast.Position = new Vector2(-24, -36);
+        StationAudio.Attach(this, Profile.Settings);
+
+        var args = OS.GetCmdlineUserArgs();
+        if (args.Contains("--station-selftest")) { SelfTest(); return; }
+        var shot = args.FirstOrDefault(a => a.StartsWith("--shot=", StringComparison.Ordinal));
+        if (shot is not null) { Screenshot(shot["--shot=".Length..], args.FirstOrDefault(a => a.StartsWith("--scene=", StringComparison.Ordinal))?["--scene=".Length..] ?? "hub"); return; }
+        if (args.Contains("--station-hub")) { ShowHub(); }
+        else if (args.Contains("--station-mission")) { Profile.Onboarded = true; StartMission(NightShiftMission.Instance, args.Contains("--recrue") ? GuidanceLevel.Recrue : Profile.Guidance, 20261219); }
+        else Show(new BootScreen(this));
+        GD.Print("GHOST_STATION_READY");
+    }
+
+    public override void _Process(double delta)
+    {
+        StationAudio.Pump();
+        if (_toast.Visible && (_toastTime -= delta) <= 0) _toast.Visible = false;
+    }
+
+    public override void _UnhandledKeyInput(InputEvent e)
+    {
+        if (e is not InputEventKey { Pressed: true } key) return;
+        if (key.CtrlPressed && key.Keycode is Key.Equal or Key.Plus or Key.KpAdd) { ChangeFontSize(+1); AcceptEvent(); }
+        else if (key.CtrlPressed && key.Keycode is Key.Minus or Key.KpSubtract) { ChangeFontSize(-1); AcceptEvent(); }
+        else if (key.Keycode == Key.Escape && _overlay is not null) { CloseOverlay(); AcceptEvent(); }
+    }
+
+    // ---------- navigation ----------
+
+    public void Show(Control screen)
+    {
+        _screen?.QueueFree();
+        _screen = screen;
+        _layer.AddChild(screen);
+        screen.SetAnchorsAndOffsetsPreset(LayoutPreset.FullRect);
+        if (!Profile.Settings.ReducedMotion)
+        {
+            screen.Modulate = new Color(1, 1, 1, 0);
+            CreateTween().TweenProperty(screen, "modulate:a", 1f, 0.25f);
+        }
+    }
+
+    public void ShowHub() => Show(new HubScreen(this));
+
+    public void StartMission(IMissionDefinition definition, GuidanceLevel guidance, ulong? seed = null)
+    {
+        var run = new MissionRun(definition, seed ?? (ulong)DateTime.UtcNow.Ticks, guidance);
+        Profile.Active = run.Checkpoint();
+        Save();
+        Show(new Workstation(this, run));
+    }
+
+    public void ResumeMission()
+    {
+        if (MissionRun.TryRestore(Profile.Active, out var run)) Show(new Workstation(this, run!));
+        else { Profile.Active = null; Save(); ShowHub(); }
+    }
+
+    public void OpenLab() => Show(new LabScreen(this));
+
+    public void OpenOverlay(Control overlay)
+    {
+        CloseOverlay();
+        var shade = new ColorRect { Color = new Color(Abyss, 0.82f) };
+        AddChild(shade);
+        shade.SetAnchorsAndOffsetsPreset(LayoutPreset.FullRect);
+        var center = new CenterContainer();
+        shade.AddChild(center);
+        center.SetAnchorsAndOffsetsPreset(LayoutPreset.FullRect);
+        center.AddChild(overlay);
+        _overlay = shade;
+        StationAudio.Play(Cue.Open);
+    }
+
+    public void CloseOverlay()
+    {
+        _overlay?.QueueFree();
+        _overlay = null;
+    }
+
+    public void OpenSettings(Action? changed = null) => OpenOverlay(new SettingsPanel(this, changed));
+
+    public void Toast(string text)
+    {
+        _toast.Text = text;
+        _toast.Visible = true;
+        _toast.ResetSize();
+        _toast.Position = new Vector2(Size.X - _toast.Size.X - 24, Size.Y - 34);
+        _toastTime = 2.5;
+    }
+
+    // ---------- settings ----------
+
+    public void ChangeFontSize(int delta)
+    {
+        Profile.Settings.FontSize = Math.Clamp(Profile.Settings.FontSize + delta, 14, 24);
+        ApplyTheme();
+        Save();
+        Toast($"Taille du texte : {Profile.Settings.FontSize}");
+    }
+
+    public void ApplyTheme()
+    {
+        StationTheme.BaseSize = Profile.Settings.FontSize;
+        Theme = StationTheme.Build();
+        _backdrop.Animated = !Profile.Settings.ReducedMotion;
+        _backdrop.QueueRedraw();
+        if (_screen is IRefreshable refreshable) refreshable.Rebuild();
+    }
+
+    // ---------- persistence ----------
+
+    private static OperatorProfile LoadProfile()
+    {
+        if (!Godot.FileAccess.FileExists(ProfilePath)) return new OperatorProfile();
+        using var file = Godot.FileAccess.Open(ProfilePath, Godot.FileAccess.ModeFlags.Read);
+        if (file is null || file.GetLength() > OperatorProfile.MaxBytes) return new OperatorProfile();
+        return OperatorProfile.Deserialize(file.GetAsText());
+    }
+
+    private bool _noSave;
+
+    public void Save()
+    {
+        if (_noSave) return;
+        var json = Profile.Serialize();
+        var temp = ProfilePath + ".tmp";
+        using (var file = Godot.FileAccess.Open(temp, Godot.FileAccess.ModeFlags.Write))
+        {
+            if (file is null) { Toast("Sauvegarde impossible : le profil reste en mémoire."); return; }
+            file.StoreString(json);
+        }
+        var dir = DirAccess.Open("user://");
+        if (dir is null || dir.Rename(temp.Replace("user://", ""), ProfilePath.Replace("user://", "")) != Error.Ok)
+            Toast("Sauvegarde impossible : le profil reste en mémoire.");
+    }
+
+    public void ResetProfile()
+    {
+        var settings = Profile.Settings;
+        Profile = new OperatorProfile { Settings = settings };
+        Save();
+        CloseOverlay();
+        Show(new BootScreen(this));
+    }
+
+    /// <summary>Renders one screen in a given state to a PNG (used to review the UI without playing).</summary>
+    private async void Screenshot(string path, string scene)
+    {
+        _noSave = true;
+        Profile = new OperatorProfile { Onboarded = true, Guidance = scene.Contains("recrue") ? GuidanceLevel.Recrue : GuidanceLevel.Operateur };
+        if (scene.StartsWith("hub-done")) { Profile.Missions["OP-01"] = new MissionRecord { Runs = 1, Completions = 1, BestScore = 1420, BestGrade = "A" }; }
+        var run = new MissionRun(NightShiftMission.Instance, 20261219, Profile.Guidance);
+        var f = run.Blueprint.Scenario.Facts;
+        if (scene.StartsWith("boot")) Show(new BootScreen(this));
+        else if (scene.StartsWith("hub")) ShowHub();
+        else
+        {
+            if (scene is not "alert") run.OpenAlert();
+            if (scene is not ("alert" or "contract")) run.AcceptContract();
+            if (scene.StartsWith("enquete"))
+            {
+                run.Execute("cat brief.txt");
+                if (!scene.Contains("recrue")) { run.Answer("1", f["attacker"]); run.Tick(300); }
+            }
+            if (scene is "action" or "report" or "debrief") foreach (var o in run.Blueprint.Scenario.Objectives) run.Answer(o.Id, o.Expected);
+            if (scene is "action") run.Apply("block", f["attacker"]);
+            if (scene is "report" or "debrief") { run.Apply("block", f["attacker"]); run.Apply("block-relay", f["relay"]); run.Apply("disable", f["victim"]); }
+            if (scene is "debrief") run.SubmitReport(new[] { "keys", "mfa", "reboot" }, new[] { "T1110.001", "T1078" });
+            var station = new Workstation(this, run);
+            Show(station);
+            if (scene.StartsWith("enquete")) station.CallDeferred(Workstation.MethodName.RunCommand, scene.Contains("recrue") ? "head -n 5 /var/log/auth.log" : "grep Failed /var/log/auth.log | grep -oE 'from [0-9.]+' | sort | uniq -c | sort -rn | head -n 3");
+        }
+        for (var i = 0; i < (scene.StartsWith("boot") ? 400 : 40); i++) await ToSignal(GetTree(), SceneTree.SignalName.ProcessFrame);
+        GetViewport().GetTexture().GetImage().SavePng(path);
+        GD.Print("GHOST_SHOT " + path);
+        GetTree().Quit();
+    }
+
+    /// <summary>Headless check used by CI: plays OP-01 end to end through the same objects the screens use.</summary>
+    private void SelfTest()
+    {
+        var run = new MissionRun(NightShiftMission.Instance, 7, GuidanceLevel.Recrue);
+        var station = new Workstation(this, run);
+        Show(station);
+        run.OpenAlert(); run.AcceptContract();
+        foreach (var o in run.Blueprint.Scenario.Objectives) run.Answer(o.Id, o.Expected);
+        run.Apply("block", run.Blueprint.Scenario.Facts["attacker"]);
+        run.Apply("block-relay", run.Blueprint.Scenario.Facts["relay"]);
+        run.Apply("disable", run.Blueprint.Scenario.Facts["victim"]);
+        run.SubmitReport(run.Blueprint.Recommendations.Where(c => c.Correct).Select(c => c.Id), run.Blueprint.Techniques.Where(c => c.Correct).Select(c => c.Id));
+        station.Rebuild();
+        ShowHub();
+        GD.Print($"GHOST_STATION_SELFTEST {run.Outcome().Grade} {run.Outcome().Total}/{run.Outcome().Max}");
+        GetTree().Quit();
+    }
+}
+
+/// <summary>A screen that can rebuild itself after a theme change.</summary>
+public interface IRefreshable
+{
+    void Rebuild();
+}

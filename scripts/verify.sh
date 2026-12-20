@@ -20,5 +20,12 @@ dotnet build Ghost.slnx --configuration Release
 dotnet test --solution Ghost.slnx --configuration Release --no-build "${coverage[@]}"
 if [[ $core_only -eq 0 ]]; then
   dotnet build prototypes/Ghost.Desktop/Ghost.Desktop.csproj
+  # With GODOT=/path/to/godot-mono, also import the project and play OP-01 end to end headless.
+  if [[ -n "${GODOT:-}" ]]; then
+    "$GODOT" --headless --editor --import --path prototypes/Ghost.Desktop >/dev/null 2>&1 || true
+    out=$("$GODOT" --headless --path prototypes/Ghost.Desktop -- --station-selftest 2>&1)
+    echo "$out" | grep -E "GHOST_STATION_SELFTEST|SCRIPT ERROR|Unhandled" || true
+    echo "$out" | grep -q "GHOST_STATION_SELFTEST S" || { echo "Station self-test failed." >&2; exit 1; }
+  fi
 fi
 echo "GHOST verification passed."

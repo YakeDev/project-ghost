@@ -24,6 +24,7 @@ public sealed class StationTests
     {
         var f = run.Blueprint.Scenario.Facts;
         Assert.True(run.Apply("block", f["attacker"]).IsSuccess);
+        Assert.True(run.Apply("block-relay", f["relay"]).IsSuccess);
         Assert.True(run.Apply("disable", f["victim"]).IsSuccess);
     }
 
@@ -75,7 +76,7 @@ public sealed class StationTests
         Contain(run);
         run.SubmitReport(Array.Empty<string>(), Array.Empty<string>());
         var containment = run.Outcome().Score.Single(l => l.Label == "Confinement");
-        Assert.Equal(2 * MissionRun.ActionPoints - 2 * MissionRun.WrongActionPenalty, containment.Points);
+        Assert.Equal(3 * MissionRun.ActionPoints - 2 * MissionRun.WrongActionPenalty, containment.Points);
     }
 
     [Fact]
@@ -84,10 +85,30 @@ public sealed class StationTests
         var run = Open(10);
         Investigate(run);
         var f = run.Blueprint.Scenario.Facts;
-        Assert.True(run.Execute($"block {f["attacker"]}").IsSuccess);
+        var blocked = run.Execute($"block {f["attacker"]}");
+        Assert.True(blocked.IsSuccess);
+        Assert.Contains("autre adresse", blocked.Output);
+        Assert.Contains(f["relay"], run.LiveLine(2));
+        Assert.True(run.Execute($"block {f["relay"]}").IsSuccess);
         Assert.True(run.Execute($"disable {f["victim"].ToUpperInvariant()}").IsSuccess);
         Assert.Equal(MissionStage.Rapport, run.Stage);
         Assert.Contains("DROP", run.LiveLine(1) + run.LiveLine(2));
+    }
+
+    [Fact]
+    public void AdversaryReactsToTheBlockByComingBackFromAnotherAddress()
+    {
+        var run = Open(13);
+        Investigate(run);
+        var f = run.Blueprint.Scenario.Facts;
+        Assert.DoesNotContain(run.VisibleActions(), a => a.Id == "block-relay");
+        Assert.False(run.Apply("block-relay", f["relay"]).IsSuccess);
+        run.Apply("block", f["attacker"]);
+        Assert.Contains(run.VisibleActions(), a => a.Id == "block-relay");
+        run.Apply("disable", f["victim"]);
+        Assert.Equal(MissionStage.Action, run.Stage);
+        run.Apply("block-relay", f["relay"]);
+        Assert.Equal(MissionStage.Rapport, run.Stage);
     }
 
     [Fact]
@@ -115,6 +136,8 @@ public sealed class StationTests
         Assert.Equal(1, run.TutorialIndex);
         run.SkipTutorialStep();
         Assert.Equal(2, run.TutorialIndex);
+        run.Execute("grep Failed /var/log/auth.log | wc -l");
+        Assert.Equal(5, run.TutorialIndex);
         Assert.False(Open(3, GuidanceLevel.Operateur).TutorialActive);
     }
 

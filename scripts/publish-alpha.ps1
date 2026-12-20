@@ -8,8 +8,8 @@ $stamp = (Get-Date -Format "yyyyMMdd-HHmmss") + "-" + ([Guid]::NewGuid().ToStrin
 $logDir = Join-Path $script:GhostRoot "artifacts/logs/alpha-$stamp"
 New-Item -ItemType Directory -Path $logDir -Force | Out-Null
 $projectConfig = Get-Content -LiteralPath (Join-Path $script:GhostProject "project.godot") -Raw
-if ($projectConfig -notmatch '(?m)^run/main_scene="res://CampaignWorkspace.tscn"\s*$') {
-    throw "Genesis campaign must be the main scene before exporting."
+if ($projectConfig -notmatch '(?m)^run/main_scene="res://Station.tscn"\s*$') {
+    throw "The GHOST station must be the main scene before exporting."
 }
 function Invoke-AlphaGodot {
     param([string]$Name, [string[]]$Arguments, [switch]$RequireReady)
@@ -20,7 +20,7 @@ function Invoke-AlphaGodot {
     if ($output -match '(?im)^\s*(SCRIPT ERROR:|ERROR:|Unhandled exception)') {
         throw "Godot reported an error during $Name. See $log"
     }
-    if ($RequireReady -and $output -notmatch '(?m)^GHOST_ALPHA_READY\s*$') {
+    if ($RequireReady -and $output -notmatch '(?m)^GHOST_STATION_READY\s*$') {
         throw "Campaign did not emit its ready marker. See $log"
     }
 }
@@ -60,7 +60,7 @@ try {
         workingTreeDirty = $dirty
         createdUtc = [DateTime]::UtcNow.ToString("o")
         configuration = "debug-alpha-preview"
-        scene = "CampaignWorkspace.tscn"
+        scene = "Station.tscn"
         coreChecksCompleted = $true
         headlessReadyMarker = $true
         deviceValidated = $false

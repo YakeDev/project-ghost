@@ -12,7 +12,7 @@ public static class NightShiftOperation
 {
     public const string Id = "OP-01";
 
-    private static readonly string[] Staff = { "mira", "sam", "echo", "lena", "tomas", "ines", "kofi", "yara" };
+    private static readonly string[] Staff = { "mira", "sam", "noah", "lena", "tomas", "ines", "kofi", "yara" };
     private static readonly string[] Probed = { "root", "admin", "test", "oracle", "backup", "deploy", "guest", "ubuntu", "pi", "support" };
     private static readonly string[] Ranges = { "192.0.2.", "198.51.100.", "203.0.113." };
 
@@ -118,6 +118,10 @@ public static class NightShiftOperation
             })
         };
 
+        // Drawn last so earlier seeds keep the same log: the address the attacker falls back to once blocked.
+        var relay = Address();
+        while (relay == attacker || noise.Contains(relay)) relay = Address();
+
         string LogLine(int second, string line) => $"Dec 19 {Clock(second)} kivu-gw sshd[{(pid + second % 997).ToString(CultureInfo.InvariantCulture)}]: {line}";
         var firstFailure = events.Where(e => e.Line.Contains("from " + attacker + " ", StringComparison.Ordinal)).OrderBy(e => e.Second).First();
         var accepted = events.First(e => e.Second == breach && e.Line.StartsWith("Accepted password", StringComparison.Ordinal));
@@ -146,7 +150,8 @@ public static class NightShiftOperation
                 ["failures"] = failures.ToString(CultureInfo.InvariantCulture),
                 ["office"] = string.Join(' ', office),
                 ["noise"] = string.Join(' ', noise),
-                ["staff"] = string.Join(' ', staff.Skip(1))
+                ["staff"] = string.Join(' ', staff.Skip(1)),
+                ["relay"] = relay
             }
         };
     }
