@@ -161,3 +161,14 @@ public sealed class OperationsShellTests
         Assert.Equal(TerminalStatus.InvalidInput, OperationsShell.Execute(campaign, "GEN-01", "ls; cat brief.txt").Status);
     }
 }
+
+public sealed class GrepOnlyMatchingTests
+{
+    [Fact]
+    public void PrintsEachMatch()
+    {
+        var shell = new CommandShell(null, TextCommands.All.Append(new DelegateCommand("x", "x", _ => ShellResult.Ok("a 1.2.3.4 b 5.6.7.8\nnone"))));
+        Assert.Equal("1.2.3.4\n5.6.7.8", shell.Execute("x | grep -oE '[0-9]+(\\.[0-9]+){3}'").Output);
+        Assert.False(shell.Execute("x | grep -ov a").IsSuccess);
+    }
+}

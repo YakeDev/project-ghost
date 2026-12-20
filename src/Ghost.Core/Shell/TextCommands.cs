@@ -14,7 +14,7 @@ public static class TextCommands
 
     public static IReadOnlyList<IShellCommand> All { get; } = new IShellCommand[]
     {
-        new DelegateCommand("grep", "grep [-i] [-v] [-c] [-n] [-E] <pattern> [file...]", Grep),
+        new DelegateCommand("grep", "grep [-i] [-v] [-c] [-n] [-o] [-E] <pattern> [file...]", Grep),
         new DelegateCommand("head", "head [-n N] [file]", i => Slice(i, "head", fromEnd: false)),
         new DelegateCommand("tail", "tail [-n N] [file]", i => Slice(i, "tail", fromEnd: true)),
         new DelegateCommand("sort", "sort [-r] [-n] [-u] [file]", Sort),
@@ -71,12 +71,14 @@ public static class TextCommands
 
     private static ShellResult Grep(ShellInvocation invocation)
     {
-        const string usage = "grep [-i] [-v] [-c] [-n] [-E] <pattern> [file...]";
-        if (!Flags(invocation.Arguments, "ivcnE", out var flags, out var operands) || operands.Count == 0)
+        const string usage = "grep [-i] [-v] [-c] [-n] [-o] [-E] <pattern> [file...]";
+        if (!Flags(invocation.Arguments, "ivcnoE", out var flags, out var operands) || operands.Count == 0 ||
+            (flags.Contains('o') && flags.Contains('v')))
             return Usage(usage);
         var pattern = operands[0];
         var files = operands.Skip(1).ToArray();
         Func<string, bool> matches;
+        Func<string, IEnumerable<string>> parts;
         if (flags.Contains('E'))
         {
             Regex regex;
@@ -91,11 +93,13 @@ public static class TextCommands
                 return ShellResult.Fail(ShellStatus.InvalidArguments, "grep: invalid regular expression.");
             }
             matches = line => regex.IsMatch(line);
+            parts = line => regex.Matches(line).Select(m => m.Value).Where(v => v.Length > 0);
         }
         else
         {
             var comparison = flags.Contains('i') ? StringComparison.OrdinalIgnoreCase : StringComparison.Ordinal;
-            matches = line => line.Contains(pattern, comparison);
+            matches = line => pattern.Length == 0 || line.Contains(pattern, comparison);
+            parts = line => Occurrences(line, pattern, comparison);
         }
 
         var output = new List<string>();
@@ -114,10 +118,18 @@ public static class TextCommands
                 if (!hit) continue;
                 count++;
                 var prefix = (files.Length > 1 ? file + ":" : "") + (flags.Contains('n') ? (n + 1) + ":" : "");
-                output.Add(prefix + lines[n]);
+                if (flags.Contains('o')) output.AddRange(parts(lines[n]).Select(p => prefix + p));
+                else output.Add(prefix + lines[n]);
             }
         }
         return ShellResult.Ok(flags.Contains('c') ? count.ToString(CultureInfo.InvariantCulture) : Join(output));
+    }
+
+    private static IEnumerable<string> Occurrences(string line, string pattern, StringComparison comparison)
+    {
+        if (pattern.Length == 0) yield break;
+        for (var at = line.IndexOf(pattern, comparison); at >= 0; at = line.IndexOf(pattern, at + pattern.Length, comparison))
+            yield return line.Substring(at, pattern.Length);
     }
 
     private static bool TryCount(IReadOnlyList<string> args, out int count, out List<string> rest)
