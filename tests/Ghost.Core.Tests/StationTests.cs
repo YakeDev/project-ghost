@@ -326,8 +326,8 @@ public sealed class StationTests
     public void GameTextIsFrench()
     {
         var run = Open(2);
-        Assert.Contains("commande inconnue", run.Execute("nmap").Output);
-        Assert.Contains("Seul | est disponible", run.Execute("ls; ls").Output);
+        Assert.Contains("commande introuvable", run.Execute("nmap").Output);
+        Assert.Contains("arrière-plan", run.Execute("ls &").Output);
         Assert.Contains("prouvés", run.Execute("report").Output);
         Assert.All(run.Blueprint.Scenario.Objectives, o => Assert.EndsWith(" ?", o.Prompt));
     }

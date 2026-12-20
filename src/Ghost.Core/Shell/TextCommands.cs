@@ -14,11 +14,12 @@ public static class TextCommands
 
     public static IReadOnlyList<IShellCommand> All { get; } = new IShellCommand[]
     {
-        new DelegateCommand("grep", "grep [-i] [-v] [-c] [-n] [-o] [-E] <pattern> [file...]", Grep),
+        new DelegateCommand("grep", GrepUsage, Grep),
+        new DelegateCommand("egrep", "egrep <motif> [fichier...]  (grep -E)", i => Grep(i with { Arguments = i.Arguments.Prepend("-E").ToArray() })),
         new DelegateCommand("head", "head [-n N] [file]", i => Slice(i, "head", fromEnd: false)),
         new DelegateCommand("tail", "tail [-n N] [file]", i => Slice(i, "tail", fromEnd: true)),
-        new DelegateCommand("sort", "sort [-r] [-n] [-u] [file]", Sort),
-        new DelegateCommand("uniq", "uniq [-c] [file]", Uniq),
+        new DelegateCommand("sort", "sort [-r] [-n] [-u] [-f] [-k N] [-t SEP] [file]", Sort),
+        new DelegateCommand("uniq", "uniq [-c] [-d] [-u] [-i] [file]", Uniq),
         new DelegateCommand("wc", "wc [-l] [-w] [-c] [file]", WordCount),
         new DelegateCommand("cut", "cut -f LIST [-d DELIM] [file]", Cut)
     };
@@ -69,60 +70,144 @@ public static class TextCommands
         return true;
     }
 
+    /// <summary>Basic regular expressions (grep, sed without -E): ( ) | + ? { } are literal unless escaped.</summary>
+    internal static string Basic(string pattern)
+    {
+        var result = new System.Text.StringBuilder();
+        for (var i = 0; i < pattern.Length; i++)
+        {
+            var c = pattern[i];
+            if (c == '\\' && i + 1 < pattern.Length && "()|+?{}".Contains(pattern[i + 1])) { result.Append(pattern[++i]); continue; }
+            if ("()|+?{}".Contains(c)) { result.Append('\\').Append(c); continue; }
+            if (c == '*' && (i == 0 || pattern[i - 1] == '^')) { result.Append("\\*"); continue; }
+            result.Append(c);
+        }
+        return result.ToString();
+    }
+
+    private const string GrepUsage = "grep [-i] [-v] [-c] [-n] [-o] [-w] [-l] [-h] [-E] [-F] [-r] [-m N] [-A N] [-B N] [-C N] [-e] <motif> [fichier...]";
+
     private static ShellResult Grep(ShellInvocation invocation)
     {
-        const string usage = "grep [-i] [-v] [-c] [-n] [-o] [-E] <pattern> [file...]";
-        if (!Flags(invocation.Arguments, "ivcnoE", out var flags, out var operands) || operands.Count == 0 ||
-            (flags.Contains('o') && flags.Contains('v')))
-            return Usage(usage);
-        var pattern = operands[0];
-        var files = operands.Skip(1).ToArray();
-        Func<string, bool> matches;
-        Func<string, IEnumerable<string>> parts;
-        if (flags.Contains('E'))
+        var flags = new HashSet<char>();
+        var operands = new List<string>();
+        string? pattern = null;
+        int max = int.MaxValue, after = 0, before = 0;
+        var args = invocation.Arguments;
+        for (var i = 0; i < args.Count; i++)
         {
-            Regex regex;
-            try
+            var arg = args[i];
+            if (arg.Length > 1 && arg[0] == '-' && pattern is null && operands.Count == 0)
             {
-                var options = RegexOptions.NonBacktracking | RegexOptions.CultureInvariant;
-                if (flags.Contains('i')) options |= RegexOptions.IgnoreCase;
-                regex = new Regex(pattern, options, RegexTimeout);
+                for (var k = 1; k < arg.Length; k++)
+                {
+                    var c = arg[k];
+                    if (c is 'm' or 'A' or 'B' or 'C' or 'e')
+                    {
+                        var value = k + 1 < arg.Length ? arg[(k + 1)..] : i + 1 < args.Count ? args[++i] : null;
+                        if (value is null) return Usage(GrepUsage);
+                        if (c == 'e') pattern = value;
+                        else
+                        {
+                            if (!int.TryParse(value, NumberStyles.None, CultureInfo.InvariantCulture, out var n) || n > MaxLineCount) return Usage(GrepUsage);
+                            if (c == 'm') max = n; else if (c == 'A') after = n; else if (c == 'B') before = n; else after = before = n;
+                        }
+                        break;
+                    }
+                    if (!"ivcnowlhEFrRsH".Contains(c)) return Usage(GrepUsage);
+                    flags.Add(c == 'R' ? 'r' : c);
+                }
             }
-            catch (ArgumentException)
-            {
-                return ShellResult.Fail(ShellStatus.InvalidArguments, "grep : expression régulière invalide.");
-            }
-            matches = line => regex.IsMatch(line);
-            parts = line => regex.Matches(line).Select(m => m.Value).Where(v => v.Length > 0);
+            else if (pattern is null) pattern = arg;
+            else operands.Add(arg);
         }
-        else
+        if (pattern is null || (flags.Contains('o') && flags.Contains('v'))) return Usage(GrepUsage);
+        var files = operands.ToList();
+        if (flags.Contains('r'))
         {
-            var comparison = flags.Contains('i') ? StringComparison.OrdinalIgnoreCase : StringComparison.Ordinal;
-            matches = line => pattern.Length == 0 || line.Contains(pattern, comparison);
-            parts = line => Occurrences(line, pattern, comparison);
+            if (invocation.FileSystem is null) return Usage(GrepUsage);
+            var expanded = new List<string>();
+            foreach (var root in files.Count == 0 ? new List<string> { "." } : files)
+            {
+                var (walked, entries) = invocation.FileSystem.Walk(root);
+                if (!walked.IsSuccess)
+                {
+                    if (invocation.FileSystem.Read(root).IsSuccess) { expanded.Add(root); continue; }
+                    return walked;
+                }
+                expanded.AddRange(entries.Where(e => !e.Directory && invocation.FileSystem.Read(e.Name).IsSuccess).Select(e => e.Name));
+            }
+            files = expanded;
         }
 
+        Regex regex;
+        try
+        {
+            var options = RegexOptions.NonBacktracking | RegexOptions.CultureInvariant;
+            if (flags.Contains('i')) options |= RegexOptions.IgnoreCase;
+            var source = flags.Contains('F') ? Regex.Escape(pattern) : flags.Contains('E') ? pattern : Basic(pattern);
+            regex = new Regex(source, options, RegexTimeout);
+        }
+        catch (ArgumentException)
+        {
+            if (flags.Contains('E')) return ShellResult.Fail(ShellStatus.InvalidArguments, "grep : expression régulière invalide.");
+            // A basic pattern that is not a valid expression is searched as plain text, like most greps do with stray brackets.
+            regex = new Regex(Regex.Escape(pattern), RegexOptions.NonBacktracking | RegexOptions.CultureInvariant |
+                (flags.Contains('i') ? RegexOptions.IgnoreCase : RegexOptions.None), RegexTimeout);
+        }
+
+        var words = flags.Contains('w');
+        static bool WordChar(string line, int at) => at >= 0 && at < line.Length && (char.IsLetterOrDigit(line[at]) || line[at] == '_');
+        IEnumerable<Match> Hits(string line) => regex.Matches(line).Where(m =>
+            !words || (m.Length > 0 && !WordChar(line, m.Index - 1) && !WordChar(line, m.Index + m.Length)));
+
         var output = new List<string>();
-        var count = 0;
-        var sources = files.Length == 0 ? new string?[] { null } : files;
+        var total = 0;
+        var showNames = (files.Count > 1 || flags.Contains('r') || flags.Contains('H')) && !flags.Contains('h');
+        var sources = files.Count == 0 ? new string?[] { null } : files.Cast<string?>().ToArray();
         foreach (var file in sources)
         {
             var text = Source(invocation, file is null ? Array.Empty<string>() : new[] { file }, "grep");
-            if (!text.IsSuccess) return text;
+            if (!text.IsSuccess)
+            {
+                if (flags.Contains('s')) continue;
+                return text;
+            }
             var lines = Lines(text.Output);
-            for (var n = 0; n < lines.Length; n++)
+            var count = 0;
+            var lastPrinted = -1;
+            var pendingAfter = 0;
+            for (var n = 0; n < lines.Length && (count < max || pendingAfter > 0); n++)
             {
                 bool hit;
-                try { hit = matches(lines[n]) != flags.Contains('v'); }
+                try { hit = count < max && Hits(lines[n]).Any() != flags.Contains('v'); }
                 catch (RegexMatchTimeoutException) { return ShellResult.Fail(ShellStatus.InvalidArguments, "grep : motif trop coûteux."); }
-                if (!hit) continue;
+                string Prefix(int line, char mark) => (showNames ? file + mark : "") + (flags.Contains('n') ? (line + 1).ToString(CultureInfo.InvariantCulture) + mark : "");
+                if (!hit)
+                {
+                    if (pendingAfter > 0 && !flags.Contains('c') && !flags.Contains('l') && !flags.Contains('o'))
+                    {
+                        output.Add(Prefix(n, '-') + lines[n]);
+                        lastPrinted = n;
+                        pendingAfter--;
+                    }
+                    continue;
+                }
                 count++;
-                var prefix = (files.Length > 1 ? file + ":" : "") + (flags.Contains('n') ? (n + 1) + ":" : "");
-                if (flags.Contains('o')) output.AddRange(parts(lines[n]).Select(p => prefix + p));
-                else output.Add(prefix + lines[n]);
+                if (flags.Contains('c') || flags.Contains('l')) continue;
+                if ((before > 0 || after > 0) && lastPrinted >= 0 && n - before > lastPrinted + 1) output.Add("--");
+                for (var b = Math.Max(lastPrinted + 1, n - before); b < n; b++) output.Add(Prefix(b, '-') + lines[b]);
+                if (flags.Contains('o')) output.AddRange(Hits(lines[n]).Select(m => m.Value).Where(v => v.Length > 0).Select(v => Prefix(n, ':') + v));
+                else output.Add(Prefix(n, ':') + lines[n]);
+                lastPrinted = n;
+                pendingAfter = after;
             }
+            total += count;
+            if (flags.Contains('l') && count > 0) output.Add(file ?? "(entrée standard)");
+            else if (flags.Contains('c') && sources.Length > 1) output.Add($"{file}:{count}");
         }
-        return ShellResult.Ok(flags.Contains('c') ? count.ToString(CultureInfo.InvariantCulture) : Join(output));
+        if (flags.Contains('c') && sources.Length == 1) return ShellResult.Ok(total.ToString(CultureInfo.InvariantCulture));
+        return ShellResult.Ok(Join(output));
     }
 
     private static IEnumerable<string> Occurrences(string line, string pattern, StringComparison comparison)
@@ -163,17 +248,57 @@ public static class TextCommands
 
     private static ShellResult Sort(ShellInvocation invocation)
     {
-        if (!Flags(invocation.Arguments, "rnu", out var flags, out var files) || files.Count > 1)
-            return Usage("sort [-r] [-n] [-u] [file]");
+        const string usage = "sort [-r] [-n] [-u] [-f] [-k N] [-t SEP] [file]";
+        var flags = new HashSet<char>();
+        var files = new List<string>();
+        int key = 0;
+        char? separator = null;
+        var args = invocation.Arguments;
+        for (var i = 0; i < args.Count; i++)
+        {
+            var arg = args[i];
+            if (arg.Length > 1 && arg[0] == '-')
+            {
+                for (var k = 1; k < arg.Length; k++)
+                {
+                    var c = arg[k];
+                    if (c is 'k' or 't')
+                    {
+                        var value = k + 1 < arg.Length ? arg[(k + 1)..] : i + 1 < args.Count ? args[++i] : null;
+                        if (value is null) return Usage(usage);
+                        if (c == 't') { if (value.Length != 1) return Usage(usage); separator = value[0]; }
+                        else
+                        {
+                            // -k2, -k2,2 and -k2n are all read as "sort on field 2".
+                            var digits = new string(value.TakeWhile(char.IsAsciiDigit).ToArray());
+                            if (!int.TryParse(digits, out key) || key is < 1 or > 64) return Usage(usage);
+                            foreach (var extra in value[digits.Length..].Where(ch => ch is 'n' or 'r')) flags.Add(extra);
+                        }
+                        break;
+                    }
+                    if (!"rnufh".Contains(c)) return Usage(usage);
+                    flags.Add(c == 'h' ? 'n' : c);
+                }
+            }
+            else files.Add(arg);
+        }
+        if (files.Count > 1) return Usage(usage);
         var text = Source(invocation, files, "sort");
         if (!text.IsSuccess) return text;
+        string Key(string line)
+        {
+            if (key == 0) return line;
+            var parts = separator is null ? line.Split(new[] { ' ', '\t' }, StringSplitOptions.RemoveEmptyEntries) : line.Split(separator.Value);
+            return key <= parts.Length ? string.Join(separator?.ToString() ?? " ", parts.Skip(key - 1)) : "";
+        }
+        var comparer = flags.Contains('f') ? StringComparer.OrdinalIgnoreCase : StringComparer.Ordinal;
         IEnumerable<string> lines = Lines(text.Output);
         IOrderedEnumerable<string> ordered = flags.Contains('n')
-            ? lines.OrderBy(LeadingNumber).ThenBy(l => l, StringComparer.Ordinal)
-            : lines.OrderBy(l => l, StringComparer.Ordinal);
+            ? lines.OrderBy(l => LeadingNumber(Key(l))).ThenBy(l => l, StringComparer.Ordinal)
+            : lines.OrderBy(Key, comparer).ThenBy(l => l, StringComparer.Ordinal);
         lines = ordered;
         if (flags.Contains('r')) lines = lines.Reverse();
-        if (flags.Contains('u')) lines = lines.Distinct(StringComparer.Ordinal);
+        if (flags.Contains('u')) lines = lines.Distinct(comparer);
         return ShellResult.Ok(Join(lines));
     }
 
@@ -188,21 +313,24 @@ public static class TextCommands
 
     private static ShellResult Uniq(ShellInvocation invocation)
     {
-        if (!Flags(invocation.Arguments, "c", out var flags, out var files) || files.Count > 1)
-            return Usage("uniq [-c] [file]");
+        if (!Flags(invocation.Arguments, "cdui", out var flags, out var files) || files.Count > 1)
+            return Usage("uniq [-c] [-d] [-u] [-i] [file]");
         var text = Source(invocation, files, "uniq");
         if (!text.IsSuccess) return text;
+        var comparison = flags.Contains('i') ? StringComparison.OrdinalIgnoreCase : StringComparison.Ordinal;
         var output = new List<string>();
         string? previous = null;
         var run = 0;
         void Flush()
         {
             if (previous is null) return;
+            if (flags.Contains('d') && run < 2) return;
+            if (flags.Contains('u') && run > 1) return;
             output.Add(flags.Contains('c') ? $"{run,7} {previous}" : previous);
         }
         foreach (var line in Lines(text.Output))
         {
-            if (line == previous) { run++; continue; }
+            if (previous is not null && string.Equals(line, previous, comparison)) { run++; continue; }
             Flush();
             previous = line;
             run = 1;

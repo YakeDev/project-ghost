@@ -11,7 +11,7 @@ public static class FileCommands
             ? ShellResult.Ok(i.FileSystem.WorkingDirectory) : Usage("pwd")),
         new DelegateCommand("whoami", "whoami", i => i.Arguments.Count == 0 && i.FileSystem is not null
             ? ShellResult.Ok(i.FileSystem.User) : Usage("whoami")),
-        new DelegateCommand("ls", "ls [-l] [path]", List),
+        new DelegateCommand("ls", ListUsage, List),
         new DelegateCommand("cd", "cd <path>", ChangeDirectory),
         new DelegateCommand("cat", "cat [file...]", Concatenate),
         new DelegateCommand("find", "find [path] [-name PATTERN] [-type f|d]", Find)
@@ -19,16 +19,46 @@ public static class FileCommands
 
     private static ShellResult Usage(string usage) => ShellResult.Fail(ShellStatus.InvalidArguments, "usage: " + usage);
 
+    private const string ListUsage = "ls [-lah1] [path...]";
+
     private static ShellResult List(ShellInvocation invocation)
     {
-        if (invocation.FileSystem is null || !TextCommands.Flags(invocation.Arguments, "l", out var flags, out var paths) ||
-            paths.Count > 1)
-            return Usage("ls [-l] [path]");
-        var (result, entries) = invocation.FileSystem.List(paths.Count == 0 ? "." : paths[0]);
-        if (!result.IsSuccess) return result;
-        return ShellResult.Ok(TextCommands.Join(flags.Contains('l')
-            ? entries.Select(Long)
-            : entries.Select(e => e.Name)));
+        if (invocation.FileSystem is null || !TextCommands.Flags(invocation.Arguments, "lah1AFtrS", out var flags, out var paths))
+            return Usage(ListUsage);
+        var fs = invocation.FileSystem;
+        var longFormat = flags.Contains('l');
+        var all = flags.Contains('a');
+        if (paths.Count == 0) paths.Add(".");
+        var files = new List<string>();
+        var blocks = new List<(string Path, IReadOnlyList<ShellEntry> Entries)>();
+        ShellResult? failure = null;
+        foreach (var path in paths)
+        {
+            var (result, entries) = fs.List(path);
+            if (result.IsSuccess) { blocks.Add((path, entries)); continue; }
+            var read = fs.Read(path);
+            if (read.IsSuccess)
+                files.Add(longFormat
+                    ? $"-rw-r--r-- {fs.User,-8} {fs.User,-8} {System.Text.Encoding.UTF8.GetByteCount(read.Output),6} {path}"
+                    : path);
+            else failure ??= result;
+        }
+        if (files.Count == 0 && blocks.Count == 0) return failure ?? Usage(ListUsage);
+        var lines = new List<string>(files);
+        foreach (var (path, entries) in blocks)
+        {
+            if (paths.Count > 1)
+            {
+                if (lines.Count > 0) lines.Add("");
+                lines.Add(path + ":");
+            }
+            if (all)
+                lines.AddRange(longFormat
+                    ? new[] { "drwxr-xr-x " + $"{fs.User,-8} {fs.User,-8} {4096,6} .", "drwxr-xr-x " + $"{"root",-8} {"root",-8} {4096,6} .." }
+                    : new[] { ".", ".." });
+            lines.AddRange(longFormat ? entries.Select(Long) : entries.Select(e => e.Name));
+        }
+        return ShellResult.Ok(TextCommands.Join(lines));
     }
 
     internal static string Long(ShellEntry entry) =>
