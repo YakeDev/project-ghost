@@ -22,3 +22,14 @@ godot -- --shot=desktop.png --scene=desktop
 ```
 
 Le premier test contrôle la scène du bureau en isolation. Le deuxième vérifie aussi la navigation avec le client C#. La capture nécessite un affichage graphique. Les deux derniers modes utilisent un profil jetable.
+
+## Corrections de lisibilité et de guidage
+
+- **Lisibilité** : un voile sombre couvre le fond d'écran, renforcé à gauche derrière les icônes et en bas derrière le bandeau. Chaque icône du bureau a une plaque sombre et un libellé en gras avec contour : « Enquête » reste lisible sur la mine.
+- **Icônes cohérentes** : toutes les applications utilisent le même style au trait (épaisseur 1,8, une couleur par application, un léger remplissage de cette couleur). Le dossier jaune et l'enveloppe pleine ont disparu.
+- **Prochaine étape** : un bandeau toujours visible en bas de l'écran, au-dessus de toutes les fenêtres, dit quoi faire maintenant. En mission, il reprend la question en cours (« OP-01 · question 2 : … »). Son bouton mène au même endroit que l'alerte. Les fenêtres ne passent jamais dessous.
+- **Indicateurs vivants** : à droite, trois cartes façon eDEX-UI : Réseau (trafic entrant et sortant de kivu-gw, avec des vagues de tentatives SSH tant que l'alerte est ouverte), Activité (processeur, mémoire, disque du poste) et Carte des alertes (le site en alerte pulse). Toutes les valeurs sont simulées : rien ne lit la machine ni le réseau réels. Avec « Réduire les animations », rien ne pulse et les valeurs changent lentement. Les cartes se masquent sous 1100 px de large.
+- `test_desktop.gd` vérifie aussi que le bandeau reste visible au-dessus des fenêtres, mène à la bonne route, et que les indicateurs restent à l'écran.
+
+![GHOST OS 1366 × 768](captures/ghost-os-1366.png)
+![GHOST OS 1920 × 1080](captures/ghost-os-1920.png)
