@@ -49,7 +49,8 @@ public partial class HubScreen : Control, IRefreshable
         cards.AddChild(right);
         right.AddChild(PathCard());
         right.AddChild(LabCard());
-        foreach (var extra in HubExtensions.Cards(_app)) right.AddChild(extra);
+        var extras = HubExtensions.Cards(_app).ToArray();
+        for (var i = 0; i < extras.Length; i++) (i % 2 == 0 ? left : right).AddChild(extras[i]);
         page.AddChild(Inbox());
 
         root.AddChild(Chrome.StatusStrip("Réseau GHOST · connecté · sauvegarde automatique", out _, out var status));
@@ -168,8 +169,22 @@ public partial class HubScreen : Control, IRefreshable
         var (panel, body) = Section("04", "Labo libre");
         var unlocked = _app.Profile.Completed("OP-01");
         body.AddChild(Text(unlocked
-            ? "L'environnement d'OP-01 reste ouvert : expérimente sans score, sans chrono, avec la graine de ton choix."
+            ? "Chaque mission terminée y laisse son environnement : expérimente sans score, sans chrono, avec la graine de ton choix."
             : "Se débloque après OP-01. Chaque mission terminée y laisse son environnement.", Body, unlocked ? Ink : Faint));
+        var owned = LabEquipment.All.Count(i => LabEquipment.Unlocked(i, _app.Profile));
+        body.AddChild(Text($"Équipement du poste · {owned}/{LabEquipment.All.Count}", Small, Muted, Bold, false));
+        var grid = new HFlowContainer();
+        grid.AddThemeConstantOverride("h_separation", 6);
+        grid.AddThemeConstantOverride("v_separation", 6);
+        body.AddChild(grid);
+        foreach (var item in LabEquipment.All)
+        {
+            var on = LabEquipment.Unlocked(item, _app.Profile);
+            var chip = new PanelContainer { TooltipText = on ? item.Description : $"Se débloque avec {item.Requires}" };
+            chip.AddThemeStyleboxOverride("panel", Box(on ? Abyss : Background, on ? AccentDim : Line, padding: 6));
+            chip.AddChild(Text(item.Name, Small, on ? Accent : Faint, Bold, false));
+            grid.AddChild(chip);
+        }
         if (unlocked) body.AddChild(Button("Ouvrir le labo", ButtonKind.Secondary, _app.OpenLab));
         return panel;
     }
@@ -209,6 +224,8 @@ public static partial class HubExtensions
     {
         if (profile.Completed("OP-01"))
             yield return ("MIRA", "Kivu Systems a appliqué tes recommandations. Ils redemandent GHOST pour la suite : beau premier dossier.");
+        if (profile.Board.Count > 0)
+            yield return ("NULL", "0x4E554C4C");
         if (profile.Completed("OP-01"))
             yield return ("ECHO", "Le Miroir est ouvert : revois la nuit de kivu-gw pas à pas, avec chaque trace qu'elle a laissée.");
         yield return ("ECHO", "Bienvenue, opérateur. Ta première alerte t'attend dans « Continuer ». Observe tout. Ne suppose rien.");
@@ -231,11 +248,33 @@ public static partial class HubExtensions
             }
             yield return panel;
         }
+        if (app.Profile.Completed("OP-01"))
+        {
+            var (rules, rb) = Section("07", "Règles de détection", Warning);
+            rb.AddChild(Text(app.Profile.Rules.Count == 0
+                ? "Transforme ce que tu as repéré en règle : elle tournera seule au début de chaque mission."
+                : $"{app.Profile.Rules.Count} règle(s) active(s). Elles tournent au début de chaque mission.", Body, Ink));
+            rb.AddChild(Button("Ouvrir l'éditeur de règles", ButtonKind.Secondary, () => app.Show(new RulesScreen(app, app.ShowHub))));
+            yield return rules;
+
+            var found = NullBoard.Found(app.Profile).Count;
+            var (board, bb) = Section("08", "Tableau d'enquête", StationTheme.Null);
+            bb.AddChild(Text(found == 0
+                ? "Vide pour l'instant. Pendant une mission, épingle ce qui n'a rien à faire là."
+                : $"{found}/{NullBoard.Clues.Count} indice(s) épinglé(s). Une même signature revient.", Body, Ink));
+            bb.AddChild(Button("Ouvrir le tableau", ButtonKind.Secondary, () => app.Show(new BoardScreen(app, app.ShowHub))));
+            yield return board;
+        }
     }
 
     public static IEnumerable<Control> LabTools(StationApp app, MissionRun run)
     {
-        yield break;
+        if (!app.Profile.Completed("OP-01")) yield break;
+        var (panel, body) = Section("OUTILS", "Atelier");
+        body.AddChild(Text("Écris une règle, teste-la sur cette nuit, puis reviens vérifier ce qu'elle attrape.", Small, Muted));
+        body.AddChild(Button("Règles de détection", ButtonKind.Secondary, () => app.Show(new RulesScreen(app, app.OpenLab))));
+        body.AddChild(Button("Tableau d'enquête", ButtonKind.Quiet, () => app.Show(new BoardScreen(app, app.OpenLab))));
+        yield return panel;
     }
 
     /// <summary>Hook for progress that depends on how a mission ended (board, reputation...).</summary>

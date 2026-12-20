@@ -196,7 +196,7 @@ public sealed class MissionRun
 
     public bool PinAnomaly(string text)
     {
-        if (Blueprint.Anomaly is null || AnomalyPinned || !ShellOpen) return false;
+        if (Blueprint.Anomaly is null || AnomalyPinned || !ShellOpen || text is null || text.Length > 160) return false;
         if (!text.Contains(Blueprint.Anomaly, StringComparison.OrdinalIgnoreCase)) return false;
         AnomalyPinned = true;
         return true;

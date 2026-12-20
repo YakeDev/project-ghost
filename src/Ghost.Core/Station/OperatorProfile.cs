@@ -75,6 +75,7 @@ public sealed class OperatorProfile
         Active = null;
 
         var changes = new List<(SkillDefinition, SkillLevel, SkillLevel)>();
+        if (outcome.AnomalyPinned && !Board.Contains(blueprint.Id)) Board.Add(blueprint.Id);
         if (!success) return changes;
         foreach (var skill in blueprint.Skills)
         {
@@ -92,7 +93,6 @@ public sealed class OperatorProfile
             if (earned > s.Level) s.Level = earned;
             changes.Add((skill, before, s.Level));
         }
-        if (outcome.AnomalyPinned && !Board.Contains(blueprint.Id)) Board.Add(blueprint.Id);
         return changes;
     }
 
