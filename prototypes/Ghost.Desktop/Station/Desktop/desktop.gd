@@ -340,7 +340,7 @@ func _close(key: String) -> void:
 func _input(event: InputEvent) -> void:
 	if not is_visible_in_tree() or not is_instance_valid(menu): return
 	if event is InputEventMouseButton and event.pressed and event.button_index == MOUSE_BUTTON_LEFT:
-		var point := get_global_mouse_position()
+		var point: Vector2 = event.position
 		if menu.visible:
 			if menu.get_global_rect().has_point(point): return
 			if point.y > 40: menu.hide()

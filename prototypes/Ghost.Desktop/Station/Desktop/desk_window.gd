@@ -50,12 +50,12 @@ func _drag_title(event: InputEvent) -> void:
 			return
 		moving = event.pressed and not expanded
 		if moving: set_meta("moved",true)
-		anchor_offset = get_global_mouse_position() - global_position
+		anchor_offset = event.global_position - global_position
 	if moving and event is InputEventMouseMotion:
 		if not (event.button_mask & MOUSE_BUTTON_MASK_LEFT):
 			moving = false
 			return
-		global_position = get_global_mouse_position() - anchor_offset
+		global_position = event.global_position - anchor_offset
 		fit()
 
 func toggle_maximize() -> void:

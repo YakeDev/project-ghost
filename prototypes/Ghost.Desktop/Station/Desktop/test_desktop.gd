@@ -11,7 +11,22 @@ func check(ok: bool, reason: String) -> void:
 		failures.append(reason)
 		push_error(reason)
 
+func pointer(at: Vector2, pressed: bool, motion := false) -> void:
+	var event: InputEventMouse
+	if motion:
+		event = InputEventMouseMotion.new()
+	else:
+		var click := InputEventMouseButton.new()
+		click.button_index = MOUSE_BUTTON_LEFT
+		click.pressed = pressed
+		event = click
+	event.position = at
+	event.global_position = at
+	event.button_mask = MOUSE_BUTTON_MASK_LEFT if pressed else 0
+	root.push_input(event,true)
+
 func _exercise() -> void:
+	root.size = Vector2i(1366,768)
 	var host := Control.new()
 	root.add_child(host)
 	var scene := preload("res://Station/Desktop/Desktop.tscn")
@@ -35,7 +50,19 @@ func _exercise() -> void:
 		else:
 			ui._submit("mission")
 		check(routes.pop_back() == ("missions" if ui.done else "continue"),"mission route")
-		ui.mail_list.get_child(3).pressed.emit()
+		var start: Vector2 = mail.title_bar.get_global_rect().get_center()
+		var origin: Vector2 = mail.position
+		var offset := Vector2(66,32)
+		pointer(start,false,true)
+		pointer(start,true)
+		pointer(start+offset,true,true)
+		pointer(start+offset,false)
+		check(mail.position.is_equal_approx(origin+offset),"title drag")
+		ui._arrange()
+		var item: Vector2 = ui.mail_list.get_child(3).get_global_rect().get_center()
+		pointer(item,false,true)
+		pointer(item,true)
+		pointer(item,false)
 		check(ui.inbox.text == "1" and ui.session.has("Infrastructure"),"read message")
 		mail.title_bar.get_child(4).pressed.emit()
 		check(not mail.visible and ui.focused == "Terminal","minimize")
@@ -62,6 +89,12 @@ func _exercise() -> void:
 		check(not ui.windows.has("Terminal"),"close")
 		ui.shortcuts.get_node("Terminal").pressed.emit()
 		check(ui.focused == "Terminal","reopen")
+		var shortcut := InputEventKey.new()
+		shortcut.keycode = KEY_M
+		shortcut.alt_pressed = true
+		shortcut.pressed = true
+		root.push_input(shortcut,true)
+		check(ui.focused == "Messagerie" and not ui.command.has_focus(),"Alt+M")
 		for bounds in [Vector2(1920,1080),Vector2(1366,768),Vector2(1008,602)]:
 			host.size = bounds
 			for i in 4: await process_frame
