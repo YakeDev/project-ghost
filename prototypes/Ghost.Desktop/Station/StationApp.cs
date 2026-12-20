@@ -5,14 +5,15 @@ using static Ghost.Desktop.Station.StationTheme;
 namespace Ghost.Desktop.Station;
 
 /// <summary>
-/// The GHOST workstation: boot sequence, then two places only, the hub between missions and the mission
-/// workstation. Owns the operator profile, which is saved automatically after every meaningful change.
+/// Boot, desktop, mission hub and focused workstation. Owns the operator profile, which is saved automatically after every meaningful change.
 /// </summary>
 public partial class StationApp : Control
 {
     private const string ProfilePath = "user://ghost-operator.json";
     public OperatorProfile Profile { get; private set; } = new();
     private Control? _screen;
+    private Control? _desktop;
+    private readonly Godot.Collections.Dictionary _desktopSession = new();
     private Backdrop _backdrop = null!;
     private Control _layer = null!;
     private Control? _overlay;
@@ -71,6 +72,7 @@ public partial class StationApp : Control
     public void Show(Control screen)
     {
         _screen?.QueueFree();
+        _desktop = null;
         _screen = screen;
         _layer.AddChild(screen);
         screen.SetAnchorsAndOffsetsPreset(LayoutPreset.FullRect);
@@ -79,6 +81,48 @@ public partial class StationApp : Control
             screen.Modulate = new Color(1, 1, 1, 0);
             CreateTween().TweenProperty(screen, "modulate:a", 1f, 0.25f);
         }
+    }
+
+    public void ShowDesktop()
+    {
+        var desktop = GD.Load<PackedScene>("res://Station/Desktop/Desktop.tscn").Instantiate<Control>();
+        desktop.Set("session", _desktopSession);
+        desktop.Set("done", Profile.Completed("OP-01"));
+        desktop.Set("active", Profile.Active is not null);
+        desktop.Set("level", Profile.Guidance.Label());
+        desktop.Set("muted", Profile.Settings.Muted);
+        desktop.Set("px", Profile.Settings.FontSize);
+        desktop.Connect("requested", Callable.From<string>(route =>
+        {
+            if (_screen != desktop || _overlay is not null) return;
+            switch (route)
+            {
+                case "continue":
+                    if (Profile.Active is not null) ResumeMission();
+                    else if (!Profile.Completed("OP-01")) StartMission(NightShiftMission.Instance, Profile.Guidance);
+                    else ShowHub();
+                    break;
+                case "missions": ShowHub(); break;
+                case "board" when Profile.Completed("OP-01"): Show(new BoardScreen(this, ShowDesktop)); break;
+                case "rules" when Profile.Completed("OP-01"): Show(new RulesScreen(this, ShowDesktop)); break;
+                case "lab" when Profile.Completed("OP-01"): OpenLab(); break;
+                case "settings": OpenSettings(); break;
+                case "sound":
+                    Profile.Settings.Muted = !Profile.Settings.Muted;
+                    StationAudio.Apply(Profile.Settings);
+                    Save();
+                    break;
+            }
+        }));
+        Show(desktop);
+        _desktop = desktop;
+        SetDesktopInput();
+    }
+
+    private void SetDesktopInput()
+    {
+        _desktop?.SetProcessInput(_overlay is null);
+        _desktop?.SetProcessUnhandledKeyInput(_overlay is null);
     }
 
     public void ShowHub() => Show(new HubScreen(this));
@@ -110,13 +154,17 @@ public partial class StationApp : Control
         center.SetAnchorsAndOffsetsPreset(LayoutPreset.FullRect);
         center.AddChild(overlay);
         _overlay = shade;
+        SetDesktopInput();
         StationAudio.Play(Cue.Open);
     }
 
     public void CloseOverlay()
     {
-        _overlay?.QueueFree();
+        if (_overlay is null) return;
+        _overlay.QueueFree();
         _overlay = null;
+        SetDesktopInput();
+        _desktop?.Call("sync_settings", Profile.Guidance.Label(), Profile.Settings.Muted);
     }
 
     public void OpenSettings(Action? changed = null) => OpenOverlay(new SettingsPanel(this, changed));
@@ -136,6 +184,7 @@ public partial class StationApp : Control
     {
         Profile.Settings.FontSize = Math.Clamp(Profile.Settings.FontSize + delta, 14, 24);
         ApplyTheme();
+        if (_desktop is not null) ShowDesktop();
         Save();
         Toast($"Taille du texte : {Profile.Settings.FontSize}");
     }
@@ -179,6 +228,7 @@ public partial class StationApp : Control
     public void ResetProfile()
     {
         if (Sandbox) return;
+        _desktopSession.Clear();
         var settings = Profile.Settings;
         Profile = new OperatorProfile { Settings = settings };
         Save();
@@ -207,6 +257,7 @@ public partial class StationApp : Control
         }
         else if (scene.StartsWith("boot")) Show(new BootScreen(this));
         else if (scene.StartsWith("replay")) Show(new ReplayScreen(this, run.Blueprint, ShowHub, scene.Length > 6 ? scene[6] - '0' : 0));
+        else if (scene == "desktop") ShowDesktop();
         else if (scene.StartsWith("hub")) ShowHub();
         else if (scene is "rules") Show(new RulesScreen(this, ShowHub));
         else if (scene is "board") Show(new BoardScreen(this, ShowHub));
@@ -255,6 +306,21 @@ public partial class StationApp : Control
                 !boot.GetGlobalRect().Encloses(focused.GetGlobalRect()))
                 failures.Add(returning ? "continue button off screen" : "first guidance choice off screen");
         }
+        ShowDesktop();
+        for (var i = 0; i < 4; i++) await ToSignal(GetTree(), SceneTree.SignalName.ProcessFrame);
+        if (_desktop?.FindChild("OpenAlert", true, false) is Button openAlert && openAlert.IsVisibleInTree())
+        {
+            openAlert.EmitSignal(BaseButton.SignalName.Pressed);
+            if (_screen is not Workstation || Profile.Active is null) failures.Add("desktop alert did not open OP-01");
+            ShowDesktop();
+            await ToSignal(GetTree(), SceneTree.SignalName.ProcessFrame);
+            if (_desktop?.FindChild("Notification", true, false) is not Control { Visible: false })
+                failures.Add("duplicate desktop alert on resume");
+            _desktop?.Call("_continue");
+            if (_screen is not Workstation) failures.Add("desktop did not resume the saved mission");
+            Profile.Active = null;
+        }
+        else failures.Add("missing desktop alert");
         var run = new MissionRun(NightShiftMission.Instance, 7, GuidanceLevel.Recrue);
         var station = new Workstation(this, run);
         Show(station);

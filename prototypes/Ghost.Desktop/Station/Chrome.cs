@@ -7,7 +7,7 @@ namespace Ghost.Desktop.Station;
 /// <summary>Shared frame pieces: the top bar and the status strip.</summary>
 public static class Chrome
 {
-    public static PanelContainer TopBar(StationApp app, Control? middle, Action? settingsChanged = null, Action? home = null)
+    public static PanelContainer TopBar(StationApp app, Control? middle, Action? settingsChanged = null, Action? home = null, string homeLabel = "Hub")
     {
         var bar = new PanelContainer();
         bar.AddThemeStyleboxOverride("panel", Box(Surface, Line, chamfer: 0, padding: 14));
@@ -42,7 +42,7 @@ public static class Chrome
         row.AddChild(who);
         var clock = new ClockLabel { Visible = Body <= 19 };
         row.AddChild(clock);
-        if (home is not null) row.AddChild(Button("Hub", ButtonKind.Quiet, home));
+        if (home is not null) row.AddChild(Button(homeLabel, ButtonKind.Quiet, home));
         row.AddChild(Button("Réglages", ButtonKind.Quiet, () => app.OpenSettings(settingsChanged)));
         return bar;
     }

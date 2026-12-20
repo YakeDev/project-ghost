@@ -101,7 +101,7 @@ public partial class Workstation : Control, IRefreshable
         var top = new HBoxContainer();
         top.AddChild(title);
         title.SizeFlagsHorizontal = SizeFlags.ExpandFill;
-        root.AddChild(Chrome.TopBar(_app, top, Rebuild, Leave));
+        root.AddChild(Chrome.TopBar(_app, top, Rebuild, Leave, "Bureau"));
         if (IsNightShift)
         {
             _panorama = GD.Load<PackedScene>("res://Station/NightShiftBanner.tscn").Instantiate<Control>();
@@ -770,6 +770,6 @@ public partial class Workstation : Control, IRefreshable
     private void Leave()
     {
         Save();
-        _app.ShowHub();
+        _app.ShowDesktop();
     }
 }

@@ -132,7 +132,7 @@ public partial class BootScreen : Control
             _app.Profile.Guidance = level;
             _app.Profile.Onboarded = true;
             _app.Save();
-            _app.ShowHub();
+            _app.ShowDesktop();
         }
         var go = Button("Choisir " + level.Label(), level == GuidanceLevel.Recrue ? ButtonKind.Primary : ButtonKind.Secondary, Choose);
         card.GuiInput += e =>
@@ -210,7 +210,7 @@ public partial class BootScreen : Control
         }
         else
         {
-            var go = Button("Entrer dans le poste  ›", ButtonKind.Primary, _app.ShowHub, 280);
+            var go = Button("Ouvrir le bureau  ›", ButtonKind.Primary, _app.ShowDesktop, 280);
             go.SizeFlagsHorizontal = SizeFlags.ShrinkBegin;
             _question.GetParent().AddChild(go);
             _question.GetParent().MoveChild(go, _question.GetIndex() + 1);
